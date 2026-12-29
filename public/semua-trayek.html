@@ -7,7 +7,13 @@
   <meta name="description" content="Daftar 118 trayek angkot di Kota Medan beserta operator, warna, dan haltenya.">
   <meta property="og:title" content="Semua trayek angkot Medan | AngkotMedan">
   <meta property="og:description" content="Daftar 118 trayek angkot di Kota Medan beserta operator, warna, dan haltenya.">
-  <meta property="og:image" content="/img/hero-angkot.jpg">
+  <meta property="og:image" content="https://angkot-medan.netlify.app/img/hero-angkot.jpg">
+  <meta property="og:url" content="https://angkot-medan.netlify.app/semua-trayek">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="id_ID">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="canonical" href="https://angkot-medan.netlify.app/semua-trayek">
+  <link rel="manifest" href="/manifest.webmanifest">
   <meta name="theme-color" content="#0c6b45">
   <link rel="icon" type="image/png" href="/logo.png">
   <link rel="apple-touch-icon" href="/logo.png">
@@ -17,6 +23,7 @@
   <link rel="stylesheet" href="/css/style.css">
 </head>
 <body>
+  <a class="skip" href="#isi">Langsung ke isi</a>
   <header class="site-header" id="site-navbar">
     <div class="wrap">
       <a class="brand" href="/"><img src="/logo.png" alt=""> AngkotMedan</a>
@@ -25,7 +32,7 @@
         <a href="/semua-trayek" aria-current="page">Trayek</a>
         <a href="/tentang" data-i18n="nav_about">Tentang</a>
         <div class="lang">
-          <button type="button" class="lang-toggle" id="lang-toggle" aria-label="Ganti bahasa"><i data-lucide="globe"></i><span id="lang-label">ID</span></button>
+          <button type="button" class="lang-toggle" id="lang-toggle" aria-label="Ganti bahasa" aria-expanded="false" aria-controls="lang-dropdown"><i data-lucide="globe"></i><span id="lang-label">ID</span></button>
           <div class="lang-menu hidden" id="lang-dropdown">
           <button type="button" class="lang-option" data-lang="id">Indonesia</button>
           <button type="button" class="lang-option" data-lang="en">English</button>
@@ -41,7 +48,7 @@
     </div>
   </header>
 
-  <main>
+  <main id="isi">
     <div class="wrap" id="route-explorer">
       <div class="page-head">
         <h1 data-i18n="explore_title">Semua Trayek Angkot</h1>
@@ -86,24 +93,10 @@
     </div>
   </footer>
 
-  <script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js"></script>
+  <script src="/js/ikon.js"></script>
   <script src="/js/livery.js"></script>
   <script src="/js/peta.js"></script>
   <script src="/js/app.js"></script>
-  <script>
-    document.addEventListener('angkot:data', () => {
-      renderRouteExplorer();
-      document.getElementById('explorer-search').addEventListener('input', handleExplorerSearch);
-      const chips = document.querySelectorAll('.explorer-filter-btn');
-      chips.forEach(btn => {
-        btn.addEventListener('click', () => {
-          explorerFilter = btn.dataset.filter || '';
-          explorerPage = 1;
-          chips.forEach(c => c.setAttribute('aria-pressed', String(c === btn)));
-          renderRouteExplorer();
-        });
-      });
-    });
-  </script>
+  <script src="/js/semua-trayek.js"></script>
 </body>
 </html>

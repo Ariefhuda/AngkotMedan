@@ -13,7 +13,8 @@ Proyek ini dibuat untuk orang yang baru datang ke Medan. Informasi trayek angkot
 1. Ketik asal dan tujuan. Yang bisa diketik bukan cuma nama halte, tetapi juga nama tempat seperti mal, kampus, rumah sakit, atau jalan. Tombol "Lokasi saya" mengisi asal dari GPS.
 2. Server mencari halte dalam jarak 1 km dari kedua tempat itu, lalu mencari rangkaian angkot tercepat di antaranya, paling banyak dua kali pindah.
 3. Hasil tampil sebagai beberapa pilihan, yang tercepat di atas. Di bagian atas tiap pilihan ada pelat nomor angkot dengan warna badannya, berurutan sesuai urutan naik, lalu perkiraan lama perjalanan dan jarak jalan kakinya. Di bawahnya ada langkah-langkahnya. Untuk tiap angkot disebutkan arahnya, yaitu nama ujung trayek yang biasa tertulis di kaca depan. Peta menggambar tiap angkot dengan warnanya sendiri dan jalan kaki dengan garis putus-putus.
-4. Tombol "Pantau posisi saya di rute ini" menampilkan posisi GPS di atas rute, supaya tahu kapan harus turun.
+4. Tombol "Pantau posisi saya di rute ini" memandu langkah demi langkah dengan GPS: jalan ke halte, tunggu angkot, bersiap turun, lalu turun. HP bergetar saat waktunya turun. Kalau GPS salah tebak, tombol "Saya sudah naik" dan "Saya sudah turun" membetulkannya. Logikanya ada di `public/js/pantau.js`.
+5. Hasil pencarian punya alamat sendiri, jadi bisa dibagikan. Koordinat GPS tidak ikut masuk ke alamat itu.
 
 ![Hasil pencarian dari USU ke Istana Maimun: pelat nomor angkot, peta, dan langkah-langkahnya](docs/screenshots/hasil.png)
 

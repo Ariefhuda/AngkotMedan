@@ -5,7 +5,8 @@
  * ==========================================================================
  */
 
-let currentLang = localStorage.getItem('lang') || 'id';
+let currentLang = 'id';
+try { currentLang = localStorage.getItem('lang') || 'id'; } catch { /* mode privat */ }
 
 function t(key) {
   return (I18N[currentLang] && I18N[currentLang][key]) || I18N.id[key] || key;
@@ -21,8 +22,8 @@ const I18N = {
     search_title: 'Cari Rute Angkot',
     label_origin: 'Dari mana?',
     label_dest: 'Mau ke mana?',
-    placeholder_origin: 'Contoh: Bandara, Stasiun, Sun Plaza...',
-    placeholder_dest: 'Contoh: USU, RS Adam Malik, Istana Maimun...',
+    placeholder_origin: 'Contoh: Stasiun, Sun Plaza, Pinang Baris',
+    placeholder_dest: 'Contoh: USU, RS Adam Malik, Istana Maimun',
     btn_search: 'Cari Rute',
     btn_my_location: 'Lokasi saya',
     btn_track: 'Lacak Rute Ini',
@@ -72,7 +73,7 @@ const I18N = {
     search_title: 'Find Angkot Route',
     label_origin: 'Where from?',
     label_dest: 'Where to?',
-    placeholder_origin: 'e.g. Airport, Train Station, Sun Plaza...',
+    placeholder_origin: 'e.g. Stasiun, Sun Plaza, Pinang Baris',
     placeholder_dest: 'e.g. USU, Adam Malik Hospital, Maimun Palace...',
     btn_search: 'Find Route',
     btn_my_location: 'My location',
@@ -123,7 +124,7 @@ const I18N = {
     search_title: 'Hiligar Rute Angkot',
     label_origin: 'Asalma?',
     label_dest: 'Mau donganna?',
-    placeholder_origin: 'Contoh: Bandara, Sun Plaza...',
+    placeholder_origin: 'Contoh: Stasiun, Sun Plaza',
     placeholder_dest: 'Contoh: USU, RS Adam Malik, Istana Maimun...',
     btn_search: 'Hiligar Rute',
     btn_my_location: 'Lokasiku',
@@ -174,7 +175,7 @@ const I18N = {
     search_title: 'Golek Rute Angkot',
     label_origin: 'Saka endi?',
     label_dest: 'Menyang endi?',
-    placeholder_origin: 'Conto: Bandara, Sun Plaza...',
+    placeholder_origin: 'Conto: Stasiun, Sun Plaza',
     placeholder_dest: 'Conto: USU, RS Adam Malik, Istana Maimun...',
     btn_search: 'Golek Rute',
     btn_my_location: 'Lokasiku',
@@ -225,7 +226,7 @@ const I18N = {
     search_title: 'Cari Rute Angkot',
     label_origin: 'Dari mana?',
     label_dest: 'Ke mana?',
-    placeholder_origin: 'cth: Lapangan Terbang, Stesen, Sun Plaza...',
+    placeholder_origin: 'cth: Stasiun, Sun Plaza, Pinang Baris',
     placeholder_dest: 'cth: USU, Hospital Adam Malik, Istana Maimun...',
     btn_search: 'Cari Rute',
     btn_my_location: 'Lokasi saya',
@@ -270,13 +271,13 @@ const I18N = {
   min: {
     nav_home: 'Baituo',
     nav_about: 'Tentang',
-    hero_location: 'Kota Medan, Sumatera Barat',
+    hero_location: 'Kota Medan, Sumatera Utara',
     hero_title: 'Baruah ka Medan? Naik Angkot Jo',
     hero_subtitle: 'Baruah ka Medan ka bingung angkot apa nan dinaiki? Tulis asal jo tujuan, langsung tuo rute nan bana. Gratis, taraso tagadang maraso orang.',
     search_title: 'Cariak Rute Angkot',
     label_origin: 'Dari mano?',
     label_dest: 'Mau ka mano?',
-    placeholder_origin: 'Contoh: Bandara, Sun Plaza...',
+    placeholder_origin: 'Contoh: Stasiun, Sun Plaza',
     placeholder_dest: 'Contoh: USU, RS Adam Malik...',
     btn_search: 'Cariak Rute',
     btn_my_location: 'Lokasiku',
@@ -327,7 +328,7 @@ const I18N = {
     search_title: 'Milarian Rute Angkot',
     label_origin: 'Ti mana?',
     label_dest: 'Ka mana?',
-    placeholder_origin: 'Contoh: Bandara, Sun Plaza...',
+    placeholder_origin: 'Contoh: Stasiun, Sun Plaza',
     placeholder_dest: 'Contoh: USU, RS Adam Malik...',
     btn_search: 'Milarian Rute',
     btn_my_location: 'Lokasi abdi',
@@ -378,7 +379,7 @@ const I18N = {
     search_title: 'Ucap Rute Angkot',
     label_origin: 'Keu eman?',
     label_dest: 'Mantong keu?',
-    placeholder_origin: 'Contoh: Bandara, Sun Plaza...',
+    placeholder_origin: 'Contoh: Stasiun, Sun Plaza',
     placeholder_dest: 'Contoh: USU, RS Adam Malik...',
     btn_search: 'Ucap Rute',
     btn_my_location: 'Lokasi ku',
@@ -424,7 +425,8 @@ const I18N = {
 
 function applyLang(lang) {
   currentLang = lang;
-  localStorage.setItem('lang', lang);
+  try { localStorage.setItem('lang', lang); } catch { /* mode privat */ }
+  document.documentElement.lang = { btk: 'bbc' }[lang] || lang;
   const trans = I18N[lang] || I18N.id;
 
   document.querySelectorAll('[data-i18n]').forEach(el => {
@@ -454,7 +456,7 @@ let ALL_STOPS = [];
 let POPULAR_ROUTES = [];
 
 async function loadData() {
-  const res = await fetch("/api/data");
+  const res = await fetch("/api/data", { signal: AbortSignal.timeout(15000) });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const data = await res.json();
   ANGKOT_ROUTES = data.routes;
@@ -483,7 +485,56 @@ function switchView(view) {
   });
   window.scrollTo({ top: 0 });
   if (view !== "result") resultMap?.stop();
+  if (view === "home") document.title = HOME_TITLE;
 }
+
+// ===== ALAMAT HALAMAN =====
+// Hasil pencarian punya alamat sendiri, supaya bisa dibagikan dan tombol Kembali bekerja.
+// Koordinat GPS tidak pernah masuk ke alamat; link "Lokasi saya" memakai posisi orang yang membukanya.
+const HOME_TITLE = document.title;
+let resultUrl = null;
+
+function readPicked(hiddenEl) {
+  try { return JSON.parse(hiddenEl.value); } catch { return null; }
+}
+
+function searchUrl() {
+  const params = new URLSearchParams();
+  for (const [key, id] of [["origin", "origin"], ["dest", "dest"]]) {
+    params.set(key, document.getElementById(`${id}-input`).value.trim());
+    const picked = readPicked(document.getElementById(`${id}-resolved`));
+    if (picked && !picked.gps) params.set(`${key}_at`, `${picked.lat.toFixed(5)},${picked.lng.toFixed(5)}`);
+  }
+  return `/?${params}`;
+}
+
+function fillFromUrl() {
+  const params = new URLSearchParams(window.location.search);
+  if (!params.get("origin") || !params.get("dest")) return false;
+  for (const key of ["origin", "dest"]) {
+    const input = document.getElementById(`${key}-input`), hidden = document.getElementById(`${key}-resolved`);
+    const name = params.get(key).slice(0, 120);
+    const [lat, lng] = (params.get(`${key}_at`) || "").split(",").map(Number);
+    input.value = name;
+    hidden.value = "";
+    if (lat && lng) setPoint(input, hidden, { name, lat, lng });
+  }
+  return true;
+}
+
+function goHome() {
+  if (window.location.search) history.pushState({}, "", "/");
+  switchView("home");
+}
+
+window.addEventListener("popstate", () => {
+  if (!document.getElementById("search-form")) return;
+  if (trackingTrip) endTracking();
+  const url = window.location.pathname + window.location.search;
+  if (!window.location.search) switchView("home");
+  else if (searchResults && url === resultUrl) switchView("result");
+  else if (fillFromUrl()) performSearch({ push: false });
+});
 
 // Titik yang dipilih dari saran atau GPS disimpan di input tersembunyi sebagai JSON {name, lat, lng}.
 // Kalau kosong, teks yang diketik dikirim apa adanya dan server yang mencocokkannya.
@@ -501,7 +552,80 @@ function readPoint(inputEl, hiddenEl, prefix, params) {
 
 function setPoint(inputEl, hiddenEl, point) {
   inputEl.value = point.name;
-  hiddenEl.value = JSON.stringify({ name: point.name, lat: point.lat, lng: point.lng });
+  hiddenEl.value = JSON.stringify({ name: point.name, lat: point.lat, lng: point.lng, gps: point.gps });
+}
+
+// ===== LOKASI SAYA =====
+const GPS_NAME = "Lokasi saya";
+const GPS_STALE_MS = 2 * 60 * 1000;
+
+function nearestStop(lat, lng) {
+  let best = null;
+  for (const [name, coord] of Object.entries(STOP_COORDS)) {
+    const meters = Pantau.metres([lat, lng], coord);
+    if (!best || meters < best.meters) best = { name, meters };
+  }
+  return best;
+}
+
+function showGpsStatus(kind, message, retry) {
+  const el = document.getElementById("gps-status");
+  el.className = `gps-status is-${kind}`;
+  el.innerHTML = `<span>${escapeHtml(message)}</span>`;
+  if (retry) {
+    const btn = Object.assign(document.createElement("button"), { type: "button", textContent: "Coba lagi" });
+    btn.addEventListener("click", retry);
+    el.append(btn);
+  }
+  el.classList.toggle("hidden", !message);
+}
+
+// Isi kolom asal dengan posisi GPS. auto: dijalankan sendiri saat halaman dibuka, jadi diam kalau gagal.
+let gpsBusy = false;
+async function useMyLocation({ auto = false } = {}) {
+  if (gpsBusy) return;
+  const input = document.getElementById("origin-input");
+  const btn = document.getElementById("geoloc-btn");
+  const before = input.value;
+  gpsBusy = true;
+  btn.disabled = true;
+  if (!auto) {
+    showSearchError("");
+    const asking = (await Lokasi.permission()) === "prompt";
+    showGpsStatus("wait", asking ? "Ketuk Izinkan di pesan browser. Lokasimu dipakai untuk mencari halte terdekat." : "Mencari posisimu...");
+  }
+  try {
+    const { coords } = await Lokasi.get();
+    // Pengguna keburu mengetik tempat lain: ketikannya yang dipakai.
+    if (input.value !== before) { showGpsStatus("wait", ""); return; }
+    const near = nearestStop(coords.latitude, coords.longitude);
+    if (near && near.meters > 30000) {
+      showGpsStatus(auto ? "wait" : "warn", auto ? "" : `Posisimu sekitar ${Math.round(near.meters / 1000)} km dari halte angkot Medan terdekat. Ketik nama tempat asalnya saja.`);
+      return;
+    }
+    setPoint(input, document.getElementById("origin-resolved"),
+      { name: GPS_NAME, lat: coords.latitude, lng: coords.longitude, gps: Date.now() });
+    if (coords.accuracy > 300) showGpsStatus("warn", `Posisinya kurang tepat, bisa meleset ${formatMeters(coords.accuracy)}. Kalau hasilnya aneh, ketik nama tempatnya.`);
+    else showGpsStatus("ok", near ? `Posisi didapat. Halte terdekat: ${near.name}, ${formatMeters(near.meters)}.` : "Posisi didapat.");
+  } catch (err) {
+    if (auto) return;
+    showGpsStatus("warn", Lokasi.MESSAGES[err.kind] || Lokasi.MESSAGES.off, err.kind === "unsupported" ? null : () => useMyLocation());
+    if (err.kind === "denied") Lokasi.onGranted(() => useMyLocation());
+  } finally {
+    gpsBusy = false;
+    btn.disabled = false;
+  }
+}
+
+// Posisi yang diambil beberapa menit lalu diperbarui sebelum mencari, karena orangnya bisa sudah pindah.
+async function refreshGpsPoint(inputEl, hiddenEl) {
+  let point = null;
+  try { point = JSON.parse(hiddenEl.value); } catch { return; }
+  if (!point?.gps || Date.now() - point.gps < GPS_STALE_MS) return;
+  try {
+    const { coords } = await Lokasi.get();
+    setPoint(inputEl, hiddenEl, { name: GPS_NAME, lat: coords.latitude, lng: coords.longitude, gps: Date.now() });
+  } catch { /* posisi lama masih lebih baik daripada tidak ada */ }
 }
 
 function showSearchError(message) {
@@ -511,7 +635,9 @@ function showSearchError(message) {
   errEl.classList.toggle("hidden", !message);
 }
 
-async function performSearch() {
+let searchTurn = 0;
+async function performSearch({ push = true } = {}) {
+  const turn = ++searchTurn;
   const originInput = document.getElementById("origin-input");
   const destInput = document.getElementById("dest-input");
   if (!originInput.value.trim() || !destInput.value.trim()) {
@@ -520,18 +646,31 @@ async function performSearch() {
   }
   showSearchError("");
 
-  const params = new URLSearchParams();
-  readPoint(originInput, document.getElementById("origin-resolved"), "from", params);
-  readPoint(destInput, document.getElementById("dest-resolved"), "to", params);
+  const originPoint = document.getElementById("origin-resolved");
+  const destPoint = document.getElementById("dest-resolved");
+  // "Lokasi saya" yang diketik sendiri belum punya koordinat.
+  if (!originPoint.value && normalize(originInput.value) === normalize(GPS_NAME)) {
+    await useMyLocation();
+    if (!originPoint.value) return;
+  }
 
   showLoading(originInput.value.trim(), destInput.value.trim());
+  await refreshGpsPoint(originInput, originPoint);
+  await refreshGpsPoint(destInput, destPoint);
+  const params = new URLSearchParams();
+  readPoint(originInput, originPoint, "from", params);
+  readPoint(destInput, destPoint, "to", params);
   try {
-    const res = await fetch(`/api/navigate?${params}`);
+    const res = await fetch(`/api/navigate?${params}`, { signal: AbortSignal.timeout(15000) });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    searchResults = await res.json();
+    const found = await res.json();
+    if (turn !== searchTurn) return; // sudah ada pencarian yang lebih baru
+    searchResults = found;
   } catch {
+    if (turn !== searchTurn) return;
     hideLoading();
-    showSearchError("Server tidak bisa dihubungi. Periksa koneksi internet, lalu cari lagi.");
+    switchView("home");
+    showSearchError(navigator.onLine === false ? "Kamu sedang offline. Sambungkan internet, lalu cari lagi." : "Server tidak bisa dihubungi. Periksa koneksi internet, lalu cari lagi.");
     return;
   }
   hideLoading();
@@ -539,11 +678,18 @@ async function performSearch() {
   // Tempat yang tidak dikenali ditangani di form, supaya pengguna bisa langsung membetulkan ketikannya.
   if (searchResults.reason === "unknown_origin" || searchResults.reason === "unknown_destination") {
     const which = searchResults.reason === "unknown_origin" ? "asal" : "tujuan";
+    switchView("home");
+    document.getElementById(which === "asal" ? "origin-input" : "dest-input").focus();
     showSearchError(`Tempat ${which} "${searchResults.text}" tidak dikenali. Ketik ulang, lalu pilih salah satu saran yang muncul.`);
     return;
   }
+  resultUrl = searchUrl();
+  if (push && window.location.pathname + window.location.search !== resultUrl) history.pushState({}, "", resultUrl);
+  else history.replaceState({}, "", resultUrl);
+  document.title = `${searchResults.from.name} ke ${searchResults.to.name} | AngkotMedan`;
   switchView("result");
   renderResults();
+  document.querySelector("#results-container h1")?.focus({ preventScroll: true });
 }
 
 function showLoading(origin, dest) {
@@ -609,8 +755,9 @@ function renderResults() {
   const { from, to, itineraries } = searchResults;
   let html = `
     <div class="results-title">
-      <h1>${escapeHtml(from.name)} ke ${escapeHtml(to.name)}</h1>
+      <h1 tabindex="-1">${escapeHtml(from.name)} ke ${escapeHtml(to.name)}</h1>
       <p class="note">${itineraries.length > 0 ? `${itineraries.length} pilihan rute, yang tercepat di atas.` : "Tidak ada rute angkot untuk perjalanan ini."}</p>
+      ${itineraries.length > 0 ? `<button type="button" class="link-btn" id="share-btn"><i data-lucide="share-2"></i><span>Bagikan rute ini</span></button>` : ""}
     </div>`;
 
   if (itineraries.length === 0) {
@@ -619,7 +766,7 @@ function renderResults() {
       <div class="empty">
         <h2>${msg.title}</h2>
         <p>${msg.body}</p>
-        <button type="button" class="btn" onclick="switchView('home')">Cari rute lain</button>
+        <button type="button" class="btn" data-home>Cari rute lain</button>
       </div>`;
   } else {
     html += `
@@ -639,6 +786,20 @@ function renderResults() {
   lucide.createIcons();
 
   if (itineraries.length > 0) setupResultMap(container, itineraries);
+}
+
+async function shareResult(btn) {
+  const url = new URL(resultUrl, window.location.origin).href;
+  const label = btn.querySelector("span");
+  try {
+    if (navigator.share) { await navigator.share({ title: document.title, url }); return; }
+    await navigator.clipboard.writeText(url);
+    label.textContent = "Link disalin";
+  } catch (err) {
+    if (err.name === "AbortError") return; // pengguna menutup menu bagikan
+    label.textContent = "Salin link dari bilah alamat";
+  }
+  setTimeout(() => { label.textContent = "Bagikan rute ini"; }, 2500);
 }
 
 // Satu peta untuk semua pilihan rute: isinya mengikuti pilihan yang sedang dibuka.
@@ -793,53 +954,85 @@ function renderPopularRoutes() {
 }
 
 // Saran saat mengetik: halte angkot dan tempat umum (mal, kampus, rumah sakit) dari server.
-function setupSuggestions(inputEl, hiddenEl, listEl) {
+// Bisa dipilih dengan sentuhan, tetikus, atau panah atas/bawah lalu Enter.
+function setupSuggestions(inputEl, hiddenEl, listEl, { gps = false } = {}) {
   if (!inputEl) return;
   let timer = null;
-  let lastQuery = "";
+  let options = [];
+  let active = -1;
 
-  const close = () => listEl.classList.add("hidden");
+  Object.entries({ role: "combobox", "aria-autocomplete": "list", "aria-expanded": "false", "aria-controls": listEl.id, maxlength: "120" })
+    .forEach(([k, v]) => inputEl.setAttribute(k, v));
+  listEl.setAttribute("role", "listbox");
+  listEl.setAttribute("aria-label", "Saran tempat");
+
+  const close = () => {
+    clearTimeout(timer);
+    listEl.classList.add("hidden");
+    inputEl.setAttribute("aria-expanded", "false");
+    inputEl.removeAttribute("aria-activedescendant");
+    active = -1;
+  };
+  const choose = (i) => { options[i].pick(); close(); };
+  const highlight = (i) => {
+    active = (i + options.length) % options.length;
+    [...listEl.children].forEach((el, n) => el.setAttribute("aria-selected", String(n === active)));
+    listEl.children[active].scrollIntoView({ block: "nearest" });
+    inputEl.setAttribute("aria-activedescendant", listEl.children[active].id);
+  };
+  const show = (list) => {
+    options = list;
+    active = -1;
+    if (!list.length) { close(); return; }
+    listEl.innerHTML = list.map((o, i) => `
+      <div class="sugg-item" role="option" aria-selected="false" id="${listEl.id}-${i}">
+        <i data-lucide="${o.icon}"></i>
+        <span><strong>${escapeHtml(o.name)}</strong><small>${escapeHtml(o.detail)}</small></span>
+      </div>`).join("");
+    listEl.classList.remove("hidden");
+    inputEl.setAttribute("aria-expanded", "true");
+    lucide.createIcons();
+    // mousedown dicegah supaya kolom tidak kehilangan fokus dan daftar keburu tertutup.
+    [...listEl.children].forEach((el, i) => {
+      el.addEventListener("mousedown", (e) => e.preventDefault());
+      el.addEventListener("click", () => choose(i));
+    });
+  };
+  const offerGps = () => {
+    if (gps && !inputEl.value.trim() && !gpsBusy && Lokasi.supported()) {
+      show([{ name: GPS_NAME, detail: "Pakai GPS, lalu cari halte terdekat", icon: "locate-fixed", pick: () => useMyLocation() }]);
+    }
+  };
 
   inputEl.addEventListener("input", () => {
     const val = inputEl.value.trim();
     hiddenEl.value = "";
     clearTimeout(timer);
-    if (val.length < 2) { close(); return; }
-
+    if (val.length < 2) { close(); offerGps(); return; }
     timer = setTimeout(async () => {
-      lastQuery = val;
       let places = [];
       try {
-        const res = await fetch(`/api/places?q=${encodeURIComponent(val)}`);
+        const res = await fetch(`/api/places?q=${encodeURIComponent(val)}`, { signal: AbortSignal.timeout(6000) });
         if (res.ok) places = await res.json();
       } catch { /* tanpa saran, teks tetap bisa dicari */ }
-      // Jawaban untuk ketikan lama diabaikan.
-      if (lastQuery !== inputEl.value.trim()) return;
-      if (places.length === 0) { close(); return; }
-
-      listEl.innerHTML = places.map((p, i) => `
-        <button type="button" class="sugg-item" data-index="${i}">
-          <i data-lucide="${p.type === "halte" ? "bus-front" : "map-pin"}"></i>
-          <span><strong>${escapeHtml(p.name)}</strong><small>${escapeHtml(p.detail)}</small></span>
-        </button>
-      `).join("");
-      listEl.classList.remove("hidden");
-      lucide.createIcons({ nodes: listEl.querySelectorAll("[data-lucide]") });
-
-      listEl.querySelectorAll(".sugg-item").forEach(item => {
-        // mousedown, bukan click: input kehilangan fokus lebih dulu dan daftar keburu tertutup.
-        item.addEventListener("mousedown", (e) => {
-          e.preventDefault();
-          setPoint(inputEl, hiddenEl, places[Number(item.dataset.index)]);
-          close();
-        });
-      });
+      // Jawaban untuk ketikan lama, atau setelah kolom ditinggalkan, diabaikan.
+      if (val !== inputEl.value.trim() || hiddenEl.value || document.activeElement !== inputEl) return;
+      show(places.map((p) => ({ name: p.name, detail: p.detail, icon: p.type === "halte" ? "bus-front" : "map-pin", pick: () => setPoint(inputEl, hiddenEl, p) })));
     }, 220);
   });
-
-  inputEl.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
-  document.addEventListener("click", (e) => {
-    if (!inputEl.contains(e.target) && !listEl.contains(e.target)) close();
+  inputEl.addEventListener("focus", offerGps);
+  inputEl.addEventListener("click", offerGps);
+  inputEl.addEventListener("blur", close);
+  inputEl.addEventListener("keydown", (e) => {
+    const open = !listEl.classList.contains("hidden");
+    if (e.key === "Escape") close();
+    else if (open && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+      e.preventDefault();
+      highlight(e.key === "ArrowDown" ? active + 1 : active < 0 ? options.length - 1 : active - 1);
+    } else if (open && e.key === "Enter" && active >= 0) {
+      e.preventDefault();
+      choose(active);
+    }
   });
 }
 
@@ -849,6 +1042,7 @@ let explorerPage = 1;
 const EXPLORER_PAGE_SIZE = 12;
 let modalMap = null;
 let modalTurn = 0;
+let modalOpener = null;
 
 function filterRoutes(query) {
   if (typeof ANGKOT_ROUTES === 'undefined') return [];
@@ -940,6 +1134,10 @@ function openRouteDetail(route) {
 
   modal.classList.remove("hidden");
   document.body.style.overflow = "hidden";
+  // Selama jendela terbuka, isi halaman di belakangnya tidak bisa difokus.
+  modalOpener = document.activeElement;
+  document.querySelectorAll("body > header, body > main, body > footer").forEach(el => { el.inert = true; });
+  document.getElementById("modal-close").focus();
 
   const mapEl = document.getElementById("modal-map");
   const mine = ++modalTurn;
@@ -959,6 +1157,8 @@ function closeRouteDetail() {
   const modal = document.getElementById("route-detail-modal");
   if (modal) modal.classList.add("hidden");
   document.body.style.overflow = "";
+  document.querySelectorAll("body > header, body > main, body > footer").forEach(el => { el.inert = false; });
+  modalOpener?.focus();
   modalTurn++;
   if (modalMap) {
     modalMap.remove();
@@ -967,76 +1167,181 @@ function closeRouteDetail() {
 }
 
 // ===== PANTAU POSISI =====
+// Penentuan langkahnya ada di pantau.js. Bagian ini hanya menampilkan.
 let trackingMap = null;
 let trackingWatchId = null;
 let trackingTrip = null;
 let trackingLast = null;
-let trackingFollowMode = true;
+let trackingFollow = true;
+let trackingQuiet = null;
+let trackingAlert = "";
+let tracker = null;
+let wakeLock = null;
 
-// Pantau posisi sendiri di atas rute yang dipilih, supaya tahu kapan harus turun.
+function setFollow(on) {
+  trackingFollow = on;
+  document.getElementById("tracking-center-btn").classList.toggle("hidden", on || !trackingLast);
+}
+
+function setTrackingText(title, detail, tone = "") {
+  document.getElementById("tracking-coords").textContent = title;
+  document.getElementById("tracking-speed").textContent = detail;
+  document.getElementById("track-status").dataset.tone = tone;
+}
+
 function startTracking(itinerary) {
   trackingTrip = itinerary;
   trackingLast = null;
+  trackingAlert = "";
+  tracker = Pantau.createTracker(itinerary.legs);
+  history.pushState({ pantau: true }, "", window.location.href);
   switchView("tracking");
+  setFollow(true);
   const rides = itinerary.legs.filter(l => l.type === "ride");
   document.getElementById("tracking-route-name").textContent = rides.map(l => `Angkot ${l.route.nomor}`).join(", lalu ");
-  document.getElementById("tracking-route-info").textContent = `Turun terakhir di ${rides[rides.length - 1].alight.name}`;
-  document.getElementById("tracking-coords").textContent = t("tracking_searching");
-  document.getElementById("tracking-speed").textContent = "";
+  document.getElementById("tracking-route-info").textContent = `Turun terakhir di ${rides[rides.length - 1].alight.name}. Biarkan halaman ini terbuka selama perjalanan.`;
+  updateStepButton("ke-halte");
 
   Peta.mount(document.getElementById("tracking-map"), { page: false }, (view) => {
     if (trackingTrip !== itinerary) { view.remove(); return; }
     trackingMap = view;
     view.showTrip(itinerary);
-    if (trackingLast) showPosition(trackingLast);
+    // Peta digeser sendiri: berhenti mengikuti, tombol "Ke posisi saya" muncul untuk kembali.
+    view.map.on("dragstart", () => setFollow(false));
+    if (trackingLast) moveMe(trackingLast, true);
   });
   startGPSWatch();
+  keepAwake();
 }
 
-function startGPSWatch() {
-  const status = document.getElementById("tracking-coords");
-  if (!navigator.geolocation) {
-    status.textContent = "Browser ini tidak mendukung GPS";
-    return;
-  }
-  trackingWatchId = navigator.geolocation.watchPosition(
-    (pos) => showPosition(pos),
-    (err) => {
-      status.textContent = err.code === 1
-        ? "Izin lokasi ditolak. Izinkan lokasi di pengaturan browser."
-        : "Sinyal GPS belum dapat. Coba di dekat jendela atau tempat terbuka.";
-    },
-    { enableHighAccuracy: true, maximumAge: 2000, timeout: 15000 }
-  );
-}
-
-function showPosition(pos) {
-  const first = !trackingLast;
-  trackingLast = pos;
-  const { latitude: lat, longitude: lng, speed } = pos.coords;
-  if (trackingMap) {
-    trackingMap.setMe(lat, lng);
-    if (trackingFollowMode || first) trackingMap.goTo(lat, lng);
-  }
-
-  // Angkot yang jalurnya paling dekat dengan posisi sekarang dianggap sedang dinaiki.
-  const near = trackingTrip.legs.filter(l => l.type === "ride")
-    .map(leg => ({ leg, ...Peta.progress(leg.path, lat, lng) }))
-    .sort((a, b) => a.off - b.off)[0];
-  const status = document.getElementById("tracking-coords");
-  if (near.off > 300) status.textContent = `Kamu ${formatMeters(near.off)} dari jalur angkot ${near.leg.route.nomor}`;
-  else if (near.left < 400) status.textContent = `Siap-siap turun di ${near.leg.alight.name}, ${formatMeters(near.left)} lagi`;
-  else status.textContent = `${formatMeters(near.left)} lagi turun di ${near.leg.alight.name}`;
-  document.getElementById("tracking-speed").textContent = speed !== null ? `Kecepatan ${Math.round(speed * 3.6)} km/jam` : t("tracking_monitoring");
-}
-
-function stopTracking() {
+async function startGPSWatch() {
+  const trip = trackingTrip;
   if (trackingWatchId !== null) navigator.geolocation.clearWatch(trackingWatchId);
   trackingWatchId = null;
+  const retry = document.getElementById("tracking-retry-btn");
+  retry.classList.add("hidden");
+  if (!Lokasi.supported()) { setTrackingText("Lokasi tidak tersedia", "Browser ini tidak bisa membaca lokasi. Ikuti langkahnya dari daftar rute.", "warn"); return; }
+
+  const asking = (await Lokasi.permission()) === "prompt";
+  if (trackingTrip !== trip || !trip) return;
+  setTrackingText(asking ? "Ketuk Izinkan di pesan browser" : t("tracking_searching"), asking ? "Lokasimu dipakai untuk memberi tahu kapan harus turun." : "");
+  trackingWatchId = navigator.geolocation.watchPosition(onPosition, (err) => {
+    // Sinyal yang putus sebentar di tengah jalan tidak perlu menghapus petunjuk yang sedang tampil.
+    if (err.code !== 1 && trackingLast) return;
+    const kind = Lokasi.kindOf(err);
+    setTrackingText(kind === "denied" ? "Izin lokasi diblokir" : "Lokasi belum dapat", Lokasi.MESSAGES[kind], "warn");
+    retry.classList.remove("hidden");
+    if (kind === "denied") Lokasi.onGranted(() => { if (trackingTrip === trip) startGPSWatch(); });
+  }, { enableHighAccuracy: true, maximumAge: 2000, timeout: 20000 });
+}
+
+function moveMe(pos, first = false) {
+  const { latitude: lat, longitude: lng, accuracy } = pos.coords;
+  trackingMap.setMe(lat, lng, accuracy);
+  if (trackingFollow) trackingMap.goTo(lat, lng, first ? 16 : null);
+}
+
+function onPosition(pos) {
+  if (!tracker) return;
+  const first = !trackingLast;
+  trackingLast = pos;
+  document.getElementById("tracking-retry-btn").classList.add("hidden");
+  if (trackingMap) moveMe(pos, first);
+  showTrackingState(tracker.update({
+    lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: pos.coords.accuracy, time: pos.timestamp,
+  }));
+  clearTimeout(trackingQuiet);
+  trackingQuiet = setTimeout(() => {
+    document.getElementById("tracking-speed").textContent = "Sinyal GPS terputus. Petunjuk di atas dari posisi terakhirmu.";
+  }, 30000);
+}
+
+function updateStepButton(phase) {
+  const btn = document.getElementById("tracking-step-btn");
+  const label = { "ke-halte": "Saya sudah naik", naik: "Saya sudah turun", "ke-tujuan": "Saya sudah sampai" }[phase];
+  btn.textContent = label || "";
+  btn.classList.toggle("hidden", !label);
+}
+
+function showTrackingState(state) {
+  const { phase, ride, target, meters } = state;
+  const place = target.name;
+  const far = meters === null ? "" : formatMeters(meters);
+  let title, detail, tone = "", alert = "";
+
+  if (phase === "ke-halte") {
+    const take = `angkot ${ride.route.nomor} warna ${getLiveryColor(ride.route.warna).label.toLowerCase()}, arah ${ride.towards}`;
+    title = state.waiting ? `Tunggu angkot ${ride.route.nomor} di sini` : `${state.transfer ? "Pindah: jalan" : "Jalan"} ke ${place}${far && `, ${far} lagi`}`;
+    detail = state.waiting ? `Naik ${take}.` : `Di sana naik ${take}.`;
+  } else if (phase === "naik") {
+    if (state.missed) {
+      title = `${place} sudah lewat ${formatMeters(state.missedBy)}`;
+      detail = "Minta berhenti sekarang, lalu jalan kaki balik.";
+      tone = alert = "turun";
+    } else if (state.off) {
+      title = `Angkotmu keluar dari jalur ${ride.route.nomor}`;
+      detail = `Tanyakan ke sopir apakah masih lewat ${place}.`;
+      tone = "warn"; alert = "keluar";
+    } else if (state.alert === "turun") {
+      title = `Turun sekarang di ${place}`;
+      detail = "Bilang ke sopir untuk berhenti.";
+      tone = alert = "turun";
+    } else if (state.alert === "siap") {
+      title = `Siap-siap turun di ${place}, ${far} lagi`;
+      detail = "Siapkan ongkos dan barang bawaanmu.";
+      tone = alert = "siap";
+    } else {
+      title = `${far} lagi turun di ${place}`;
+      detail = `Kamu di angkot ${ride.route.nomor} arah ${ride.towards}.`;
+    }
+  } else if (phase === "ke-tujuan") {
+    title = `Jalan kaki ke ${place}${far && `, ${far} lagi`}`;
+    detail = "Ikuti garis titik-titik di peta.";
+  } else {
+    title = `Sampai di ${place}`;
+    detail = "Perjalananmu selesai.";
+    alert = "sampai";
+    if (trackingWatchId !== null) navigator.geolocation.clearWatch(trackingWatchId);
+    trackingWatchId = null;
+    // Pengatur waktu "sinyal terputus" dimatikan setelah titik terakhir ini selesai diproses.
+    setTimeout(() => clearTimeout(trackingQuiet));
+  }
+  if (state.weak) detail = `Sinyal GPS lemah, bisa meleset ${formatMeters(state.accuracy)}. Petunjuk menunggu sinyal lebih baik.`;
+  setTrackingText(title, detail, tone);
+  updateStepButton(phase);
+
+  // Getar sekali tiap kali ada hal baru yang perlu diperhatikan.
+  const key = alert && `${alert}|${place}`;
+  if (key && key !== trackingAlert) navigator.vibrate?.(alert === "turun" ? [300, 120, 300, 120, 300] : 250);
+  trackingAlert = key;
+}
+
+// Layar tetap menyala selama memantau, supaya GPS tidak berhenti karena HP terkunci.
+async function keepAwake() {
+  if (!trackingTrip || document.visibilityState !== "visible") return;
+  try {
+    const lock = await navigator.wakeLock?.request("screen");
+    if (trackingTrip) wakeLock = lock; else lock?.release();
+  } catch { /* tidak didukung atau baterai hemat */ }
+}
+document.addEventListener("visibilitychange", keepAwake);
+
+function stopTracking() {
+  // Kembali lewat riwayat, supaya tombol Kembali sesudahnya tidak membuka mode pantau lagi.
+  if (history.state?.pantau) history.back();
+  else { endTracking(); switchView("result"); }
+}
+
+function endTracking() {
+  if (trackingWatchId !== null) navigator.geolocation.clearWatch(trackingWatchId);
+  clearTimeout(trackingQuiet);
+  trackingWatchId = null;
   trackingTrip = null;
+  tracker = null;
+  wakeLock?.release().catch(() => {});
+  wakeLock = null;
   trackingMap?.remove();
   trackingMap = null;
-  switchView("result");
 }
 
 async function initApp() {
@@ -1045,6 +1350,10 @@ async function initApp() {
     await loadData();
   } catch {
     showSearchError("Data trayek tidak bisa dimuat. Periksa koneksi internet, lalu muat ulang halaman.");
+    const count = document.getElementById("explorer-count");
+    if (count) count.textContent = "Data trayek tidak bisa dimuat. Periksa koneksi internet, lalu muat ulang halaman.";
+    applyLang(currentLang);
+    if (!document.getElementById("search-form")) return;
   }
   document.dispatchEvent(new Event("angkot:data"));
   renderPopularRoutes();
@@ -1060,7 +1369,8 @@ async function initApp() {
   if (langToggle && langDropdown) {
     langToggle.addEventListener('click', (e) => {
       e.stopPropagation();
-      langDropdown.classList.toggle('hidden');
+      const hidden = langDropdown.classList.toggle('hidden');
+      langToggle.setAttribute('aria-expanded', String(!hidden));
     });
     document.querySelectorAll('.lang-option').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -1068,10 +1378,12 @@ async function initApp() {
         langDropdown.classList.add('hidden');
       });
     });
-    document.addEventListener('click', () => langDropdown.classList.add('hidden'));
+    const closeLang = () => { langDropdown.classList.add('hidden'); langToggle.setAttribute('aria-expanded', 'false'); };
+    document.addEventListener('click', closeLang);
+    langDropdown.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeLang(); langToggle.focus(); } });
   }
 
-  setupSuggestions(document.getElementById("origin-input"), document.getElementById("origin-resolved"), document.getElementById("origin-suggestions"));
+  setupSuggestions(document.getElementById("origin-input"), document.getElementById("origin-resolved"), document.getElementById("origin-suggestions"), { gps: true });
   setupSuggestions(document.getElementById("dest-input"), document.getElementById("dest-resolved"), document.getElementById("dest-suggestions"));
 
   const searchForm = document.getElementById("search-form");
@@ -1092,38 +1404,22 @@ async function initApp() {
       
       const tempVal = oInput.value; oInput.value = dInput.value; dInput.value = tempVal;
       const tempRes = oRes.value; oRes.value = dRes.value; dRes.value = tempRes;
+      showGpsStatus("wait", "");
     });
   }
 
   const geolocBtn = document.getElementById("geoloc-btn");
   if (geolocBtn) {
-    geolocBtn.addEventListener("click", () => {
-      if (!navigator.geolocation) {
-        showSearchError("Browser ini tidak mendukung GPS. Ketik nama tempat asalmu.");
-        return;
-      }
-      geolocBtn.classList.add("animate-pulse");
-      geolocBtn.disabled = true;
-      navigator.geolocation.getCurrentPosition((pos) => {
-        geolocBtn.classList.remove("animate-pulse");
-        geolocBtn.disabled = false;
-        // Posisi GPS dipakai apa adanya; server yang mencari halte terdekat dan jarak jalan kakinya.
-        setPoint(document.getElementById("origin-input"), document.getElementById("origin-resolved"),
-          { name: "Lokasi saya", lat: pos.coords.latitude, lng: pos.coords.longitude });
-        showSearchError("");
-      }, (err) => {
-        geolocBtn.classList.remove("animate-pulse");
-        geolocBtn.disabled = false;
-        let msg = "Lokasi tidak bisa diambil. Ketik nama tempat asalmu.";
-        if (err.code === 1) msg = "Izin lokasi ditolak. Izinkan lokasi di pengaturan browser, atau ketik nama tempat asalmu.";
-        else if (err.code === 2) msg = "Sinyal GPS tidak dapat. Coba di tempat terbuka, atau ketik nama tempat asalmu.";
-        else if (err.code === 3) msg = "GPS terlalu lama merespons. Tekan lagi, atau ketik nama tempat asalmu.";
-        showSearchError(msg);
-      }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 });
-    });
+    geolocBtn.addEventListener("click", () => useMyLocation());
+    document.getElementById("origin-input").addEventListener("input", () => showGpsStatus("wait", ""));
+    // Izin sudah pernah diberikan: kolom asal langsung terisi, tidak perlu menekan apa-apa.
+    const query = new URLSearchParams(window.location.search);
+    if (!query.get("origin") && (await Lokasi.permission()) === "granted" && !document.getElementById("origin-input").value) useMyLocation({ auto: true });
   }
 
   document.addEventListener("click", (e) => {
+    if (e.target.closest("[data-home]")) goHome();
+    if (e.target.closest("#share-btn")) shareResult(e.target.closest("#share-btn"));
     const trackBtn = e.target.closest(".track-route-btn");
     if (trackBtn && searchResults) {
       startTracking(searchResults.itineraries[Number(trackBtn.dataset.index)]);
@@ -1136,17 +1432,14 @@ async function initApp() {
   const centerBtn = document.getElementById("tracking-center-btn");
   if (centerBtn) {
     centerBtn.addEventListener("click", () => {
-      if (trackingLast && trackingMap) trackingMap.goTo(trackingLast.coords.latitude, trackingLast.coords.longitude);
+      setFollow(true);
+      if (trackingLast) trackingMap?.goTo(trackingLast.coords.latitude, trackingLast.coords.longitude, 16);
     });
   }
-
-  const followBtn = document.getElementById("tracking-follow-btn");
-  if (followBtn) {
-    followBtn.addEventListener("click", () => {
-      trackingFollowMode = !trackingFollowMode;
-      followBtn.setAttribute('aria-pressed', String(trackingFollowMode));
-    });
-  }
+  document.getElementById("tracking-step-btn")?.addEventListener("click", () => {
+    if (tracker) showTrackingState(tracker.advance());
+  });
+  document.getElementById("tracking-retry-btn")?.addEventListener("click", startGPSWatch);
 
   const modalClose = document.getElementById("modal-close");
   const modalBackdrop = document.getElementById("modal-backdrop");
@@ -1161,14 +1454,7 @@ async function initApp() {
     countBadge.textContent = ANGKOT_ROUTES.length;
   }
 
-  const urlParams = new URLSearchParams(window.location.search);
-  const qOrigin = urlParams.get('origin');
-  const qDest = urlParams.get('dest');
-  if (qOrigin && qDest) {
-    document.getElementById("origin-input").value = qOrigin;
-    document.getElementById("dest-input").value = qDest;
-    performSearch();
-  }
+  if (document.getElementById("search-form") && fillFromUrl()) performSearch({ push: false });
 }
 
 document.addEventListener("DOMContentLoaded", initApp);

@@ -7,7 +7,13 @@
   <meta name="description" content="Ketik tempat asal dan tujuan di Medan, lalu lihat angkot nomor berapa yang dinaiki, di mana naik, pindah, dan turun.">
   <meta property="og:title" content="AngkotMedan | Cari rute angkot di Medan">
   <meta property="og:description" content="Ketik tempat asal dan tujuan di Medan, lalu lihat angkot nomor berapa yang dinaiki, di mana naik, pindah, dan turun.">
-  <meta property="og:image" content="/img/hero-angkot.jpg">
+  <meta property="og:image" content="https://angkot-medan.netlify.app/img/hero-angkot.jpg">
+  <meta property="og:url" content="https://angkot-medan.netlify.app/">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="id_ID">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="canonical" href="https://angkot-medan.netlify.app/">
+  <link rel="manifest" href="/manifest.webmanifest">
   <meta name="theme-color" content="#0c6b45">
   <link rel="icon" type="image/png" href="/logo.png">
   <link rel="apple-touch-icon" href="/logo.png">
@@ -17,6 +23,7 @@
   <link rel="stylesheet" href="/css/style.css">
 </head>
 <body>
+  <a class="skip" href="#isi">Langsung ke isi</a>
   <header class="site-header" id="site-navbar">
     <div class="wrap">
       <a class="brand" href="/"><img src="/logo.png" alt=""> AngkotMedan</a>
@@ -25,7 +32,7 @@
         <a href="/semua-trayek">Trayek</a>
         <a href="/tentang" data-i18n="nav_about">Tentang</a>
         <div class="lang">
-          <button type="button" class="lang-toggle" id="lang-toggle" aria-label="Ganti bahasa"><i data-lucide="globe"></i><span id="lang-label">ID</span></button>
+          <button type="button" class="lang-toggle" id="lang-toggle" aria-label="Ganti bahasa" aria-expanded="false" aria-controls="lang-dropdown"><i data-lucide="globe"></i><span id="lang-label">ID</span></button>
           <div class="lang-menu hidden" id="lang-dropdown">
           <button type="button" class="lang-option" data-lang="id">Indonesia</button>
           <button type="button" class="lang-option" data-lang="en">English</button>
@@ -48,7 +55,9 @@
     </div>
   </div>
 
-  <main>
+  <noscript><p class="noscript">Pencarian rute butuh JavaScript. Nyalakan JavaScript di browser, lalu muat ulang halaman ini.</p></noscript>
+
+  <main id="isi">
     <div data-view="home">
       <div class="wrap home-top">
         <section class="board">
@@ -59,11 +68,13 @@
             <div class="field">
               <label for="origin-input" data-i18n="label_origin">Dari mana?</label>
               <div class="field-input">
-                <input type="text" id="origin-input" autocomplete="off" data-i18n-placeholder="placeholder_origin" placeholder="Contoh: Bandara, Stasiun, Sun Plaza...">
+                <input type="text" id="origin-input" autocomplete="off" data-i18n-placeholder="placeholder_origin" placeholder="Contoh: Stasiun, Sun Plaza, Pinang Baris">
                 <input type="hidden" id="origin-resolved" value="">
                 <div class="suggestions hidden" id="origin-suggestions"></div>
               </div>
             </div>
+
+            <p class="gps-status hidden" id="gps-status" role="status"></p>
 
             <div class="field-tools">
               <button type="button" class="tool" id="geoloc-btn"><i data-lucide="locate-fixed"></i><span data-i18n="btn_my_location">Lokasi saya</span></button>
@@ -73,7 +84,7 @@
             <div class="field">
               <label for="dest-input" data-i18n="label_dest">Mau ke mana?</label>
               <div class="field-input">
-                <input type="text" id="dest-input" autocomplete="off" data-i18n-placeholder="placeholder_dest" placeholder="Contoh: USU, RS Adam Malik, Istana Maimun...">
+                <input type="text" id="dest-input" autocomplete="off" data-i18n-placeholder="placeholder_dest" placeholder="Contoh: USU, RS Adam Malik, Istana Maimun">
                 <input type="hidden" id="dest-resolved" value="">
                 <div class="suggestions hidden" id="dest-suggestions"></div>
               </div>
@@ -85,7 +96,7 @@
         </section>
 
         <figure class="home-photo">
-          <img src="/img/hero-angkot.jpg" alt="Deretan angkot berwarna oranye dan merah parkir di tepi jalan di Medan">
+          <img src="/img/hero-angkot.jpg" loading="lazy" alt="Deretan angkot berwarna oranye dan merah parkir di tepi jalan di Medan">
           <figcaption>Nomor trayek ada di kaca depan. Warna badan menandai operatornya.</figcaption>
         </figure>
       </div>
@@ -100,7 +111,7 @@
     <div class="hidden" data-view="result">
       <div class="wrap">
         <div class="result-head">
-          <button type="button" class="link-btn" onclick="switchView('home')"><i data-lucide="arrow-left"></i>Cari rute lain</button>
+          <button type="button" class="link-btn" data-home><i data-lucide="arrow-left"></i>Cari rute lain</button>
         </div>
         <div class="results" id="results-container"></div>
       </div>
@@ -112,18 +123,19 @@
           <h1 id="tracking-route-name">Rute angkot</h1>
           <p class="note" id="tracking-route-info"></p>
         </div>
-        <div class="track-map" id="tracking-map"></div>
         <div class="track-bar">
-          <div class="track-status">
-            <strong id="tracking-coords" data-i18n="tracking_searching">Mencari lokasi...</strong>
-            <span class="note" id="tracking-speed" data-i18n="tracking_monitoring">Memantau pergerakan</span>
+          <div class="track-status" id="track-status" role="status">
+            <strong id="tracking-coords">Mencari lokasi...</strong>
+            <span id="tracking-speed"></span>
           </div>
           <div class="track-buttons">
-            <button type="button" class="btn btn-plain" id="tracking-center-btn"><i data-lucide="locate-fixed"></i>Ke posisi saya</button>
-            <button type="button" class="btn btn-plain" id="tracking-follow-btn" aria-pressed="true"><span data-i18n="btn_follow">Ikuti</span></button>
+            <button type="button" class="btn btn-go hidden" id="tracking-retry-btn">Coba lagi</button>
+            <button type="button" class="btn btn-step" id="tracking-step-btn">Saya sudah naik</button>
+            <button type="button" class="btn btn-plain hidden" id="tracking-center-btn"><i data-lucide="locate-fixed"></i>Ke posisi saya</button>
             <button type="button" class="btn btn-danger" id="tracking-stop-btn"><span data-i18n="btn_stop_track">Berhenti</span></button>
           </div>
         </div>
+        <div class="track-map" id="tracking-map"></div>
       </div>
     </div>
   </main>
@@ -135,9 +147,11 @@
     </div>
   </footer>
 
-  <script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js"></script>
+  <script src="/js/ikon.js"></script>
   <script src="/js/livery.js"></script>
   <script src="/js/peta.js"></script>
+  <script src="/js/pantau.js"></script>
+  <script src="/js/lokasi.js"></script>
   <script src="/js/app.js"></script>
 </body>
 </html>

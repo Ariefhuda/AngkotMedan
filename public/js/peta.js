@@ -3,7 +3,7 @@
 // Mesinnya baru diunduh saat peta pertama kali dibutuhkan, supaya beranda tetap ringan.
 
 const Peta = (() => {
-  const LIB = "https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl";
+  const LIB = "maplibre-gl@5.24.2/dist/maplibre-gl";
   const STYLE_URL = "https://tiles.openfreemap.org/styles/liberty";
   const FOOT_URL = "https://routing.openstreetmap.de/routed-foot/route/v1/foot/";
   const MEDAN = [98.6722, 3.5952];
@@ -14,18 +14,26 @@ const Peta = (() => {
   const flip = (c) => [c[1], c[0]]; // server memakai [lat, lng], MapLibre memakai [lng, lat]
 
   let libPromise = null;
+  // Kalau CDN pertama gagal, coba yang kedua. Isinya diperiksa dengan hash yang sama.
   function loadLib() {
-    libPromise ??= new Promise((resolve, reject) => {
+    libPromise ??= loadFrom("https://unpkg.com/").catch(() => loadFrom("https://cdn.jsdelivr.net/npm/")).catch((err) => { libPromise = null; throw err; });
+    return libPromise;
+  }
+  function loadFrom(cdn) {
+    return new Promise((resolve, reject) => {
       const css = document.createElement("link");
       css.rel = "stylesheet";
-      css.href = `${LIB}.css`;
+      css.href = `${cdn}${LIB}.css`;
+      css.crossOrigin = "anonymous";
+      css.integrity = "sha384-uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK";
       const js = document.createElement("script");
-      js.src = `${LIB}.js`;
+      js.src = `${cdn}${LIB}.js`;
+      js.crossOrigin = "anonymous";
+      js.integrity = "sha384-X6kbdejl82fAIaiA17OIV7LfhWyT6rQvwuUjE6h1+vcrMM+DMjVkzy6lgHDrNksF";
       js.onload = () => resolve(window.maplibregl);
-      js.onerror = () => { libPromise = null; js.remove(); css.remove(); reject(new Error("Mesin peta gagal dimuat")); };
+      js.onerror = () => { js.remove(); css.remove(); reject(new Error("Mesin peta gagal dimuat")); };
       document.head.append(css, js);
     });
-    return libPromise;
   }
 
   // Gaya dasar OpenFreeMap disesuaikan: bangunan lebih tegas dan muncul lebih awal, label toko dikurangi.
@@ -315,14 +323,23 @@ const Peta = (() => {
     ["mousedown", "touchstart", "wheel"].forEach((type) => el.addEventListener(type, () => { if (playing) cancelPlay(); }, { passive: true }));
 
     let me = null;
-    function setMe(lat, lng, accuracy) {
+    function setMe(lat, lng, accuracy = 0) {
+      const spot = [lng, lat];
       if (!me) {
-        me = new lib.Marker({ element: Object.assign(document.createElement("div"), { className: "posisi-saya" }) });
-        me.setLngLat([lng, lat]).addTo(map);
-      } else me.setLngLat([lng, lat]);
-      return me;
+        me = new lib.Marker({ element: Object.assign(document.createElement("div"), { className: "posisi-saya" }) }).setLngLat(spot).addTo(map);
+        map.addSource("teliti", { type: "geojson", data: collection([]) });
+        map.addLayer({ id: "teliti", type: "fill", source: "teliti", paint: { "fill-color": "#1f6fd0", "fill-opacity": 0.16 } }, under);
+      } else me.setLngLat(spot);
+      // Lingkaran seluas kemungkinan melesetnya GPS.
+      const ring = [];
+      for (let i = 0; i <= 48; i++) {
+        const a = (i / 48) * 2 * Math.PI, r = Math.min(accuracy, 3000) / 111320;
+        ring.push([lng + (Math.cos(a) * r) / Math.cos(lat * RAD), lat + Math.sin(a) * r]);
+      }
+      map.getSource("teliti").setData({ type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [ring] } });
     }
-    const goTo = (lat, lng, zoomTo = 16) => map.easeTo({ center: [lng, lat], zoom: zoomTo, pitch: TILT, duration: calm() ? 0 : 800 });
+    // zoomTo null: perbesaran yang dipilih pengguna dibiarkan.
+    const goTo = (lat, lng, zoomTo = null) => map.easeTo({ center: [lng, lat], ...(zoomTo && { zoom: zoomTo, pitch: TILT }), duration: calm() ? 0 : 800 });
 
     return {
       map, showTrip, showLine, focusLeg, play, setMe, goTo,
@@ -365,22 +382,5 @@ const Peta = (() => {
     return from + diff * amount;
   }
 
-  // Sisa jarak (meter) di sepanjang jalur dari titik terdekat ke ujungnya, dan seberapa jauh posisi dari jalur.
-  function progress(path, lat, lng) {
-    const coords = path.map(flip), p = [lng, lat], k = Math.cos(lat * RAD);
-    let best = { off: Infinity, index: 0, point: coords[0] };
-    for (let i = 1; i < coords.length; i++) {
-      const [ax, ay] = coords[i - 1], [bx, by] = coords[i];
-      const dx = (bx - ax) * k, dy = by - ay, len = dx * dx + dy * dy;
-      const t = len ? Math.min(1, Math.max(0, (((p[0] - ax) * k) * dx + (p[1] - ay) * dy) / len)) : 0;
-      const point = [ax + (bx - ax) * t, ay + (by - ay) * t];
-      const off = metres(p, point);
-      if (off < best.off) best = { off, index: i, point };
-    }
-    let left = metres(best.point, coords[best.index]);
-    for (let i = best.index + 1; i < coords.length; i++) left += metres(coords[i - 1], coords[i]);
-    return { off: best.off, left };
-  }
-
-  return { mount, progress, calm };
+  return { mount, calm };
 })();

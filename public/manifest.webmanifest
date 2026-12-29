@@ -1,0 +1,17 @@
+{
+  "name": "AngkotMedan",
+  "short_name": "AngkotMedan",
+  "description": "Cari rute angkot di Medan",
+  "lang": "id",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#edeff1",
+  "theme_color": "#0c6b45",
+  "icons": [
+    {
+      "src": "/logo.png",
+      "sizes": "500x500",
+      "type": "image/png"
+    }
+  ]
+}

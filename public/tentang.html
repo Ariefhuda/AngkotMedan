@@ -7,7 +7,13 @@
   <meta name="description" content="Kenapa AngkotMedan dibuat, cara memakainya, dan cara mengenali angkot Medan dari warnanya.">
   <meta property="og:title" content="Tentang AngkotMedan">
   <meta property="og:description" content="Kenapa AngkotMedan dibuat, cara memakainya, dan cara mengenali angkot Medan dari warnanya.">
-  <meta property="og:image" content="/img/hero-angkot.jpg">
+  <meta property="og:image" content="https://angkot-medan.netlify.app/img/hero-angkot.jpg">
+  <meta property="og:url" content="https://angkot-medan.netlify.app/tentang">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="id_ID">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="canonical" href="https://angkot-medan.netlify.app/tentang">
+  <link rel="manifest" href="/manifest.webmanifest">
   <meta name="theme-color" content="#0c6b45">
   <link rel="icon" type="image/png" href="/logo.png">
   <link rel="apple-touch-icon" href="/logo.png">
@@ -17,6 +23,7 @@
   <link rel="stylesheet" href="/css/style.css">
 </head>
 <body>
+  <a class="skip" href="#isi">Langsung ke isi</a>
   <header class="site-header" id="site-navbar">
     <div class="wrap">
       <a class="brand" href="/"><img src="/logo.png" alt=""> AngkotMedan</a>
@@ -25,7 +32,7 @@
         <a href="/semua-trayek">Trayek</a>
         <a href="/tentang" aria-current="page" data-i18n="nav_about">Tentang</a>
         <div class="lang">
-          <button type="button" class="lang-toggle" id="lang-toggle" aria-label="Ganti bahasa"><i data-lucide="globe"></i><span id="lang-label">ID</span></button>
+          <button type="button" class="lang-toggle" id="lang-toggle" aria-label="Ganti bahasa" aria-expanded="false" aria-controls="lang-dropdown"><i data-lucide="globe"></i><span id="lang-label">ID</span></button>
           <div class="lang-menu hidden" id="lang-dropdown">
           <button type="button" class="lang-option" data-lang="id">Indonesia</button>
           <button type="button" class="lang-option" data-lang="en">English</button>
@@ -41,7 +48,7 @@
     </div>
   </header>
 
-  <main>
+  <main id="isi">
     <div class="wrap">
       <div class="page-head">
         <h1 data-i18n="about_title">Tentang Angkot Medan Finder</h1>
@@ -65,6 +72,8 @@
         <h2 data-i18n="about_data">Tentang Data</h2>
         <p data-i18n="about_data_desc">Data 118 trayek dikumpulkan dari komunitas pengguna angkot di Medan. Bukan resmi Dishub.</p>
         <p>Sebagian besar trayek baru tercatat titik awal dan akhirnya, dan koordinat halte masih perkiraan. Kalau hasil pencarian terasa janggal, kemungkinan besar datanya yang belum lengkap.</p>
+        <h2>Lokasi dan privasi</h2>
+        <p>Lokasimu hanya dibaca kalau kamu mengizinkannya. Posisi itu dikirim ke server situs ini untuk mencari halte dan rute, dan ke layanan peta jalan kaki berbasis OpenStreetMap untuk menggambar jalurnya. Situs ini tidak menyimpannya, dan koordinat GPS-mu tidak masuk ke link yang dibagikan. Saat memantau perjalanan, posisi terus dibaca di HP-mu dan berhenti begitu mode itu ditutup.</p>
         <p style="margin-top:1.5rem"><a class="btn btn-go" style="width:auto" href="/">Cari rute angkot</a></p>
       </div>
     </div>
@@ -77,27 +86,9 @@
     </div>
   </footer>
 
-  <script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js"></script>
+  <script src="/js/ikon.js"></script>
   <script src="/js/livery.js"></script>
   <script src="/js/app.js"></script>
-  <script>
-    document.addEventListener('angkot:data', () => {
-      document.getElementById('stat-routes').textContent = ANGKOT_ROUTES.length;
-      document.getElementById('stat-stops').textContent = ALL_STOPS.length;
-      document.getElementById('stat-operators').textContent = new Set(ANGKOT_ROUTES.map(r => r.operator)).size;
-
-      // Panduan warna disusun dari data: warna, jumlah trayek, dan operator yang memakainya.
-      const groups = new Map();
-      ANGKOT_ROUTES.forEach(r => {
-        if (r.warna === '-') return;
-        const g = groups.get(r.warna) || { count: 0, operators: new Set() };
-        g.count++; g.operators.add(r.operator); groups.set(r.warna, g);
-      });
-      document.getElementById('livery-guide').innerHTML = [...groups.entries()]
-        .sort((a, b) => b[1].count - a[1].count)
-        .map(([warna, g]) => `<li>${platHtml({ nomor: g.count, warna }, 'lg')}<div><b>${escapeHtml(getLiveryColor(warna).label)}</b><small>${g.count} trayek. ${escapeHtml([...g.operators].join(', '))}</small></div></li>`)
-        .join('');
-    });
-  </script>
+  <script src="/js/tentang.js"></script>
 </body>
 </html>
