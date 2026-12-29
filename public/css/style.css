@@ -275,6 +275,8 @@ button.step-mark:hover { background: var(--angkot); }
 /* Rambu halte di atas tiang */
 .rambu { display: flex; flex-direction: column; align-items: center; pointer-events: none; z-index: 2; }
 .rambu::after { content: ""; width: 3px; height: 22px; background: var(--ink); border-radius: 0 0 2px 2px; }
+/* Mulai dan Turun digantung ke bawah, supaya tidak menutupi rambu Naik dan Tujuan yang sering berdekatan. */
+.rambu-asal, .rambu-turun { flex-direction: column-reverse; }
 .rambu-papan { display: flex; align-items: center; gap: 0.35rem; background: var(--sign); color: #fff; border: 2px solid #fff; outline: 1.5px solid var(--ink); border-radius: 5px; padding: 0.15rem 0.5rem; font-family: var(--display); font-weight: 700; font-size: 1.05rem; line-height: 1.25; white-space: nowrap; }
 .rambu-naik .rambu-papan { padding-left: 0.2rem; }
 .rambu .plat { min-width: 2rem; height: 1.5rem; font-size: 1rem; border-width: 1.5px; }
