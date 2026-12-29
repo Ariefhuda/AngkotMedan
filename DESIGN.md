@@ -34,7 +34,8 @@ Barlow Condensed untuk judul, pelat nomor, dan angka waktu. Barlow untuk teks bi
 - Tidak ada bayangan. Pemisah antarbagian adalah garis satu piksel.
 - Sudut membulat kecil (4 sampai 8 piksel). Hanya papan hijau yang sudutnya lebih besar, seperti papan aslinya.
 - Daftar ditampilkan sebagai baris, bukan kartu.
-- Satu-satunya gerak adalah garis berjalan di layar tunggu, dan itu mati kalau pengguna meminta gerak dikurangi.
+- Gerak hanya ada di dua tempat: garis berjalan di layar tunggu, dan angkot 3D di peta yang jalan kalau tombol "Putar perjalanan" ditekan. Keduanya mati kalau pengguna meminta gerak dikurangi.
+- Penanda di peta berbentuk rambu di atas tiang: hijau untuk naik dan pindah, kuning untuk turun, merah untuk tujuan.
 - Tombol menyebut apa yang terjadi: "Cari Rute", "Pantau posisi saya di rute ini", "Cari rute lain".
 - Pesan saat tidak ada hasil menyebut sebabnya dan langkah berikutnya.
 

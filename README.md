@@ -36,11 +36,14 @@ Satu repo, satu server. Server Express melayani halaman statis dan API sekaligus
 
 ```
 server/app.js       aplikasi Express: API dan halaman statis
+server/api.js       isi API, dipakai bersama oleh Express dan Netlify
+server/roads.js     garis trayek yang mengikuti jalan raya
 server/engine.js    mesin pencari rute
 server/places.js    pencarian halte dan tempat umum
 server/match.js     pencocokan nama halte dengan ketikan pengguna
 server/index.js     menyalakan server (lokal dan Docker)
 api/index.js        pintu masuk untuk Vercel
+netlify/functions/  pintu masuk untuk Netlify
 data/               trayek, koordinat halte, rute populer
 public/             halaman web: HTML, CSS, JavaScript, gambar
 docs/screenshots/   tangkapan layar untuk README
@@ -49,7 +52,13 @@ Dockerfile          image untuk hosting berbasis container
 vercel.json         pengaturan Vercel
 ```
 
-Halaman ditulis dengan HTML, satu berkas CSS, dan JavaScript tanpa framework, jadi tidak ada langkah build. Peta memakai Leaflet dengan ubin OpenStreetMap, dan ikon dari Lucide.
+Halaman ditulis dengan HTML, satu berkas CSS, dan JavaScript tanpa framework, jadi tidak ada langkah build. Ikon dari Lucide.
+
+## Peta 3D
+
+Data petanya OpenStreetMap, lewat ubin vektor [OpenFreeMap](https://openfreemap.org) yang gratis dan tanpa kunci API. Mesinnya MapLibre GL, dan angkot 3D-nya dibuat dengan three.js. Keduanya baru diunduh saat dibutuhkan.
+
+Garis tiap trayek mengikuti jalan raya dan sudah disiapkan di `data/jalur.json`, jadi halaman tidak bergantung pada server rute luar. Kalau data trayek atau koordinat halte berubah, siapkan ulang dengan `node scripts/siapkan-jalur.js`. Hanya jalur jalan kaki yang diminta langsung ke server FOSSGIS; kalau gagal, digambar sebagai garis lurus.
 
 ## Tampilan
 
@@ -84,6 +93,12 @@ Situs yang sekarang hidup berjalan di Vercel. Repo ini bisa di-deploy ke sana ap
 npx vercel deploy --prod
 ```
 
+Untuk Netlify, `netlify.toml` sudah mengatur halaman dan API-nya:
+
+```bash
+netlify deploy --prod
+```
+
 Untuk hosting berbasis container seperti Render, Railway, Fly.io, Cloud Run, atau VPS sendiri, pakai Docker:
 
 ```bash
@@ -101,6 +116,7 @@ Semua jawaban berbentuk JSON.
 |---|---|
 | `GET /api/health` | cek server hidup |
 | `GET /api/data` | semua trayek, koordinat halte, dan rute populer |
+| `GET /api/jalur/R002` | garis satu trayek di jalan raya |
 | `GET /api/places?q=sun` | saran halte dan tempat umum untuk teks yang diketik |
 | `GET /api/navigate?from=usu&to=amplas` | cari rute dari teks bebas |
 | `GET /api/navigate?from_lat=..&from_lng=..&to_lat=..&to_lng=..` | cari rute dari koordinat |

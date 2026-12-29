@@ -468,79 +468,21 @@ function normalize(str) {
   return str.toLowerCase().replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
 }
 
-function getStopCoords(stopName) {
-  return STOP_COORDS[stopName] || null;
-}
-
 function getLiveryColor(warna) {
   return LIVERY_COLORS[warna] || LIVERY_COLORS["-"];
 }
 
-let osrmCache = {};
-const OSRM_URL = "https://router.project-osrm.org/route/v1/driving/";
-
-async function fetchRoadSegment(from, to) {
-  const key = `${from[0]},${from[1]}->${to[0]},${to[1]}`;
-  if (osrmCache[key]) return osrmCache[key];
-  try {
-    const url = `${OSRM_URL}${from[1]},${from[0]};${to[1]},${to[0]}?overview=full&geometries=geojson`;
-    const resp = await fetch(url, { signal: AbortSignal.timeout(5000) });
-    const data = await resp.json();
-    if (data.code === "Ok" && data.routes && data.routes[0]) {
-      const coords = data.routes[0].geometry.coordinates.map(c => [c[1], c[0]]);
-      osrmCache[key] = coords;
-      return coords;
-    }
-  } catch (e) {}
-  osrmCache[key] = [from, to];
-  return [from, to];
-}
-
-async function fetchRoadGeometry(coords) {
-  if (coords.length < 2) return coords;
-  if (coords.length === 2) return fetchRoadSegment(coords[0], coords[1]);
-
-  const segments = [];
-  for (let i = 0; i < coords.length - 1; i++) {
-    segments.push(fetchRoadSegment(coords[i], coords[i + 1]));
-  }
-  const results = await Promise.all(segments);
-  const merged = [results[0][0]];
-  for (const seg of results) {
-    for (let j = 1; j < seg.length; j++) {
-      const last = merged[merged.length - 1];
-      if (seg[j][0] !== last[0] || seg[j][1] !== last[1]) {
-        merged.push(seg[j]);
-      }
-    }
-  }
-  return merged;
-}
-
-async function upgradeToRoadGeometry(map, straightLine, coords) {
-  try {
-    const roadCoords = await fetchRoadGeometry(coords);
-    if (roadCoords.length > 2) {
-      straightLine.setLatLngs(roadCoords);
-    }
-  } catch (e) {}
-}
-
 let currentView = "home";
-let previousView = "home";
 let searchResults = null;
 
 function switchView(view) {
-  if (view === "tracking") previousView = currentView;
   currentView = view;
   document.querySelectorAll("[data-view]").forEach(el => {
     const isActive = el.dataset.view === view;
     el.classList.toggle("hidden", !isActive);
   });
   window.scrollTo({ top: 0 });
-  if (view === "tracking" && typeof trackingMap !== 'undefined' && trackingMap) {
-    setTimeout(() => trackingMap.invalidateSize(), 200);
-  }
+  if (view !== "result") resultMap?.stop();
 }
 
 // Titik yang dipilih dari saran atau GPS disimpan di input tersembunyi sebagai JSON {name, lat, lng}.
@@ -600,8 +542,8 @@ async function performSearch() {
     showSearchError(`Tempat ${which} "${searchResults.text}" tidak dikenali. Ketik ulang, lalu pilih salah satu saran yang muncul.`);
     return;
   }
-  renderResults();
   switchView("result");
+  renderResults();
 }
 
 function showLoading(origin, dest) {
@@ -660,10 +602,13 @@ function renderResults() {
   const container = document.getElementById("results-container");
   if (!container) return;
   if (!searchResults) { container.innerHTML = ""; return; }
+  resultMap?.remove();
+  resultMap = null;
+  activeTrip = 0;
 
   const { from, to, itineraries } = searchResults;
   let html = `
-    <div>
+    <div class="results-title">
       <h1>${escapeHtml(from.name)} ke ${escapeHtml(to.name)}</h1>
       <p class="note">${itineraries.length > 0 ? `${itineraries.length} pilihan rute, yang tercepat di atas.` : "Tidak ada rute angkot untuk perjalanan ini."}</p>
     </div>`;
@@ -677,23 +622,81 @@ function renderResults() {
         <button type="button" class="btn" onclick="switchView('home')">Cari rute lain</button>
       </div>`;
   } else {
+    html += `
+      <section class="result-map" aria-label="Peta rute">
+        <div class="map-box" id="result-map"></div>
+        <div class="map-bar">
+          <p id="map-status" aria-live="polite"></p>
+          <button type="button" class="btn btn-play" id="play-btn" disabled><i data-lucide="play"></i><span>Putar perjalanan</span></button>
+        </div>
+      </section>
+      <div class="trips">`;
     html += itineraries.map((it, i) => renderItinerary(it, i)).join("");
-    html += `<p class="note">Waktu dan jarak adalah perkiraan dari posisi halte, bukan dari kondisi lalu lintas. Angkot tidak punya jadwal tetap, jadi waktu tunggu bisa lebih lama.</p>`;
+    html += `<p class="note">Waktu dan jarak adalah perkiraan dari posisi halte, bukan dari kondisi lalu lintas. Angkot tidak punya jadwal tetap, jadi waktu tunggu bisa lebih lama.</p></div>`;
   }
 
   container.innerHTML = html;
   lucide.createIcons();
 
-  // Peta dibuat saat kartunya dibuka, supaya pilihan yang tidak dilihat tidak ikut memuat peta.
+  if (itineraries.length > 0) setupResultMap(container, itineraries);
+}
+
+// Satu peta untuk semua pilihan rute: isinya mengikuti pilihan yang sedang dibuka.
+let resultMap = null;
+let activeTrip = 0;
+
+function setupResultMap(container, itineraries) {
+  const status = document.getElementById("map-status");
+  const playBtn = document.getElementById("play-btn");
+  const summary = () => {
+    const rides = itineraries[activeTrip].legs.filter(l => l.type === "ride");
+    status.textContent = `Naik ${rides.map(l => l.route.nomor).join(", lalu ")}, turun di ${rides[rides.length - 1].alight.name}.`;
+  };
+  const setPlaying = (on) => {
+    playBtn.innerHTML = `<i data-lucide="${on ? "square" : "play"}"></i><span>${on ? "Berhenti" : "Putar perjalanan"}</span>`;
+    lucide.createIcons();
+    if (!on) summary();
+  };
+  summary();
+  // Pengguna yang meminta gerak dikurangi tetap bisa melihat tiap langkah lewat tombol di daftar langkah.
+  if (Peta.calm()) playBtn.classList.add("hidden");
+
+  Peta.mount(document.getElementById("result-map"), {}, (view) => {
+    resultMap = view;
+    view.showTrip(itineraries[activeTrip]);
+    playBtn.disabled = false;
+  });
+
+  playBtn.addEventListener("click", () => {
+    if (!resultMap) return;
+    if (playBtn.textContent.includes("Berhenti")) { resultMap.stop(); resultMap.overview(); setPlaying(false); return; }
+    setPlaying(true);
+    resultMap.play({
+      onLeg: ({ kind, leg }) => {
+        status.textContent = kind === "ride"
+          ? `Naik angkot ${leg.route.nomor} arah ${leg.towards}, turun di ${leg.alight.name}.`
+          : `Jalan kaki ${formatMeters(leg.meters)} ke ${leg.to.name}.`;
+      },
+      onEnd: () => setPlaying(false),
+    }).catch(() => { setPlaying(false); status.textContent = "Angkot 3D tidak bisa dimuat. Periksa koneksi, lalu coba lagi."; });
+  });
+
   container.querySelectorAll("details.trip").forEach(card => {
-    const showMap = () => {
-      const el = card.querySelector(".trip-map");
-      if (!card.open || el.dataset.ready) return;
-      el.dataset.ready = "1";
-      renderItineraryMap(el, itineraries[Number(card.dataset.index)]);
-    };
-    card.addEventListener("toggle", showMap);
-    showMap();
+    card.addEventListener("toggle", () => {
+      const index = Number(card.dataset.index);
+      if (!card.open || index === activeTrip) return;
+      activeTrip = index;
+      resultMap?.showTrip(itineraries[index]);
+      setPlaying(false);
+    });
+  });
+  container.querySelectorAll("button.step-mark").forEach(btn => {
+    btn.addEventListener("click", () => {
+      resultMap?.focusLeg(Number(btn.dataset.leg));
+      const box = document.getElementById("result-map");
+      const top = box.getBoundingClientRect().top;
+      if (top < 0) box.scrollIntoView({ block: "center", behavior: Peta.calm() ? "auto" : "smooth" });
+    });
   });
 }
 
@@ -718,7 +721,7 @@ function renderItinerary(it, index) {
       const target = isLast ? `ke tujuan, <b>${escapeHtml(leg.to.name)}</b>` : `ke halte <b>${escapeHtml(leg.to.name)}</b>`;
       return `
         <li class="step step-walk">
-          <span class="step-mark"><i data-lucide="footprints"></i></span>
+          <button type="button" class="step-mark" data-leg="${i}" aria-label="Tunjukkan jalan kaki ini di peta" title="Tunjukkan di peta"><i data-lucide="footprints"></i></button>
           Jalan kaki sekitar <b>${formatMeters(leg.meters)}</b> ${target}.
           <small>Kira-kira ${leg.minutes} menit</small>
         </li>`;
@@ -734,7 +737,7 @@ function renderItinerary(it, index) {
           </details>`;
     return `
         <li class="step">
-          <span class="step-mark"><i data-lucide="bus-front"></i></span>
+          <button type="button" class="step-mark" data-leg="${i}" aria-label="Tunjukkan angkot ${escapeHtml(leg.route.nomor)} di peta" title="Tunjukkan di peta"><i data-lucide="bus-front"></i></button>
           <span class="step-label">${isTransfer ? "Pindah angkot di" : "Naik di"} ${escapeHtml(leg.board.name)}</span>
           <div class="step-ride">${platHtml(leg.route)}<span>Angkot <b>${escapeHtml(leg.route.nomor)}</b> warna ${escapeHtml(livery.label).toLowerCase()}, arah <b>${escapeHtml(leg.towards)}</b></span></div>
           Turun di <b>${escapeHtml(leg.alight.name)}</b>, ${leg.stopCount === 1 ? "halte berikutnya" : `halte ke-${leg.stopCount} setelah naik`}.
@@ -744,7 +747,7 @@ function renderItinerary(it, index) {
 
   // Pilihan tercepat langsung terbuka. Pilihan lain cukup ringkasannya; langkah dan petanya dibuka kalau diketuk.
   return `
-    <details class="trip" data-index="${index}" ${index === 0 ? "open" : ""}>
+    <details class="trip" name="pilihan-rute" data-index="${index}" ${index === 0 ? "open" : ""}>
       <summary>
         <div class="trip-plates">${plates}</div>
         <div class="trip-time">± ${formatMinutes(it.minutes)}</div>
@@ -754,7 +757,6 @@ function renderItinerary(it, index) {
         </div>
       </summary>
       <div class="trip-body">
-        <div class="trip-map" data-index="${index}"></div>
         <ol class="steps">
           ${steps}
           <li class="step step-end">
@@ -767,60 +769,6 @@ function renderItinerary(it, index) {
         </div>
       </div>
     </details>`;
-}
-
-// ===== PETA =====
-// Ubin OpenStreetMap. Atribusi wajib tampil sesuai ketentuan pemakaian OSM.
-function baseTiles() {
-  return L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-    maxZoom: 19,
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-  });
-}
-
-// Gambar satu rute di peta: garis putus-putus untuk jalan kaki, garis tebal berwarna angkot untuk tiap angkot.
-const INK = "#14202b";
-const STOP_RED = "#c8372d";
-
-function drawItinerary(map, it) {
-  const bounds = [];
-  it.legs.forEach(leg => {
-    if (leg.type === "walk") {
-      const coords = [leg.from.coord, leg.to.coord];
-      L.polyline(coords, { color: INK, weight: 3, opacity: 0.7, dashArray: "2 8" }).addTo(map);
-      bounds.push(...coords);
-      return;
-    }
-    const coords = leg.stops.map(s => s.coord);
-    const livery = getLiveryColor(leg.route.warna);
-    const outline = L.polyline(coords, { color: INK, weight: 8, opacity: 0.9 }).addTo(map);
-    const line = L.polyline(coords, { color: livery.hex, weight: 4, opacity: 1 }).addTo(map);
-    // Garis lurus antarhalte diganti garis yang mengikuti jalan begitu OSRM menjawab.
-    fetchRoadGeometry(coords).then(road => {
-      if (road.length > 2) { outline.setLatLngs(road); line.setLatLngs(road); }
-    }).catch(() => {});
-    L.circleMarker(leg.board.coord, { radius: 6, fillColor: "#ffffff", color: INK, weight: 2, fillOpacity: 1 })
-      .bindTooltip(`Naik ${leg.route.nomor}: ${leg.board.name}`).addTo(map);
-    L.circleMarker(leg.alight.coord, { radius: 6, fillColor: "#ffffff", color: INK, weight: 2, fillOpacity: 1 })
-      .bindTooltip(`Turun: ${leg.alight.name}`).addTo(map);
-    bounds.push(...coords);
-  });
-  const start = bounds[0], end = bounds[bounds.length - 1];
-  L.circleMarker(start, { radius: 8, fillColor: "#ffffff", color: INK, weight: 2, fillOpacity: 1 }).bindTooltip("Asal").addTo(map);
-  L.circleMarker(end, { radius: 8, fillColor: STOP_RED, color: INK, weight: 2, fillOpacity: 1 }).bindTooltip("Tujuan").addTo(map);
-  return L.latLngBounds(bounds);
-}
-
-function renderItineraryMap(el, it) {
-  const map = L.map(el, { zoomControl: true, attributionControl: true, scrollWheelZoom: false });
-  baseTiles().addTo(map);
-  const bounds = drawItinerary(map, it);
-  map.fitBounds(bounds, { padding: [30, 30] });
-  // Peta dibuat saat tampilan hasil masih tersembunyi, jadi ukuran dan batasnya dihitung ulang setelah tampil.
-  setTimeout(() => {
-    map.invalidateSize();
-    map.fitBounds(bounds, { padding: [30, 30] });
-  }, 300);
 }
 
 function renderPopularRoutes() {
@@ -900,6 +848,7 @@ let explorerFilter = "";
 let explorerPage = 1;
 const EXPLORER_PAGE_SIZE = 12;
 let modalMap = null;
+let modalTurn = 0;
 
 function filterRoutes(query) {
   if (typeof ANGKOT_ROUTES === 'undefined') return [];
@@ -992,26 +941,17 @@ function openRouteDetail(route) {
   modal.classList.remove("hidden");
   document.body.style.overflow = "hidden";
 
-  requestAnimationFrame(() => {
-    const mapEl = document.getElementById("modal-map");
-    if (modalMap) { modalMap.remove(); modalMap = null; }
-    modalMap = L.map(mapEl, { zoomControl: false, attributionControl: true, scrollWheelZoom: false });
-    baseTiles().addTo(modalMap);
-
-    const coords = wps.map(wp => getStopCoords(wp)).filter(Boolean);
-    if (coords.length >= 2) {
-      const outline = L.polyline(coords, { color: INK, weight: 8, opacity: 0.9 }).addTo(modalMap);
-      const line = L.polyline(coords, { color: livery.hex, weight: 4 }).addTo(modalMap);
-      L.circleMarker(coords[0], { radius: 7, fillColor: "#ffffff", color: INK, weight: 2, fillOpacity: 1 }).addTo(modalMap);
-      L.circleMarker(coords[coords.length - 1], { radius: 7, fillColor: STOP_RED, color: INK, weight: 2, fillOpacity: 1 }).addTo(modalMap);
-      modalMap.fitBounds(coords, { padding: [30, 30] });
-      fetchRoadGeometry(coords).then(road => {
-        if (road.length > 2) { outline.setLatLngs(road); line.setLatLngs(road); }
-      }).catch(() => {});
-    } else {
-      modalMap.setView([3.5950, 98.6700], 12);
-    }
-    setTimeout(() => modalMap.invalidateSize(), 200);
+  const mapEl = document.getElementById("modal-map");
+  const mine = ++modalTurn;
+  modalMap?.remove();
+  modalMap = null;
+  const path = fetch(`/api/jalur/${encodeURIComponent(route.id)}`).then(res => (res.ok ? res.json() : null)).catch(() => null);
+  Peta.mount(mapEl, {}, async (view) => {
+    const line = await path;
+    // Jendelanya bisa sudah ditutup atau diganti trayek lain selagi peta dimuat.
+    if (mine !== modalTurn) { view.remove(); return; }
+    modalMap = view;
+    if (line) view.showLine(route, line.path);
   });
 }
 
@@ -1019,91 +959,84 @@ function closeRouteDetail() {
   const modal = document.getElementById("route-detail-modal");
   if (modal) modal.classList.add("hidden");
   document.body.style.overflow = "";
+  modalTurn++;
   if (modalMap) {
     modalMap.remove();
     modalMap = null;
   }
 }
 
-// ===== TRACKING SYSTEM =====
+// ===== PANTAU POSISI =====
 let trackingMap = null;
 let trackingWatchId = null;
-let trackingUserMarker = null;
+let trackingTrip = null;
+let trackingLast = null;
 let trackingFollowMode = true;
 
 // Pantau posisi sendiri di atas rute yang dipilih, supaya tahu kapan harus turun.
 function startTracking(itinerary) {
+  trackingTrip = itinerary;
+  trackingLast = null;
   switchView("tracking");
-  setTimeout(() => initTrackingMap(itinerary), 200);
-}
-
-function initTrackingMap(itinerary) {
-  const mapEl = document.getElementById("tracking-map");
-  if (!mapEl) return;
-  if (trackingMap) { trackingMap.remove(); trackingMap = null; }
-
-  trackingMap = L.map(mapEl, { zoomControl: false, attributionControl: true }).setView([3.5950, 98.6700], 13);
-  baseTiles().addTo(trackingMap);
-
   const rides = itinerary.legs.filter(l => l.type === "ride");
-  const nameEl = document.getElementById("tracking-route-name");
-  const infoEl = document.getElementById("tracking-route-info");
-  if (nameEl) nameEl.textContent = rides.map(l => `Angkot ${l.route.nomor}`).join(", lalu ");
-  if (infoEl) infoEl.textContent = `Turun terakhir di ${rides[rides.length - 1].alight.name}`;
+  document.getElementById("tracking-route-name").textContent = rides.map(l => `Angkot ${l.route.nomor}`).join(", lalu ");
+  document.getElementById("tracking-route-info").textContent = `Turun terakhir di ${rides[rides.length - 1].alight.name}`;
+  document.getElementById("tracking-coords").textContent = t("tracking_searching");
+  document.getElementById("tracking-speed").textContent = "";
 
-  trackingMap.fitBounds(drawItinerary(trackingMap, itinerary), { padding: [50, 50] });
+  Peta.mount(document.getElementById("tracking-map"), { page: false }, (view) => {
+    if (trackingTrip !== itinerary) { view.remove(); return; }
+    trackingMap = view;
+    view.showTrip(itinerary);
+    if (trackingLast) showPosition(trackingLast);
+  });
   startGPSWatch();
 }
 
 function startGPSWatch() {
+  const status = document.getElementById("tracking-coords");
   if (!navigator.geolocation) {
-    const cEl = document.getElementById("tracking-coords");
-    if (cEl) cEl.textContent = "GPS tidak didukung";
+    status.textContent = "Browser ini tidak mendukung GPS";
     return;
   }
-
   trackingWatchId = navigator.geolocation.watchPosition(
-    (pos) => {
-      const { latitude: lat, longitude: lng, speed } = pos.coords;
-      const latlng = [lat, lng];
-
-      if (!trackingUserMarker) {
-        const icon = L.divIcon({
-          className: 'user-marker',
-          html: `<div style="background:#4da2ff;width:20px;height:20px;border:3px solid #000;border-radius:50%;box-shadow:0 0 0 4px rgba(77,162,255,0.3)"></div>`,
-          iconSize: [20, 20], iconAnchor: [10, 10]
-        });
-        trackingUserMarker = L.marker(latlng, { icon }).addTo(trackingMap);
-        if (trackingFollowMode) trackingMap.setView(latlng, 15);
-      } else {
-        trackingUserMarker.setLatLng(latlng);
-        if (trackingFollowMode) trackingMap.panTo(latlng);
-      }
-
-      const cEl = document.getElementById("tracking-coords");
-      const sEl = document.getElementById("tracking-speed");
-      if (cEl) cEl.textContent = `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
-      if (sEl) {
-        const speedKmh = speed !== null ? (speed * 3.6).toFixed(1) : "0";
-        sEl.textContent = speed !== null ? `Kecepatan: ${speedKmh} km/jam` : "Memantau pergerakan";
-      }
-    },
+    (pos) => showPosition(pos),
     (err) => {
-      const cEl = document.getElementById("tracking-coords");
-      if (cEl) cEl.textContent = "Gagal mendapatkan GPS";
+      status.textContent = err.code === 1
+        ? "Izin lokasi ditolak. Izinkan lokasi di pengaturan browser."
+        : "Sinyal GPS belum dapat. Coba di dekat jendela atau tempat terbuka.";
     },
-    { enableHighAccuracy: true, maximumAge: 2000, timeout: 10000 }
+    { enableHighAccuracy: true, maximumAge: 2000, timeout: 15000 }
   );
 }
 
-function stopTracking() {
-  if (trackingWatchId !== null) {
-    navigator.geolocation.clearWatch(trackingWatchId);
-    trackingWatchId = null;
+function showPosition(pos) {
+  const first = !trackingLast;
+  trackingLast = pos;
+  const { latitude: lat, longitude: lng, speed } = pos.coords;
+  if (trackingMap) {
+    trackingMap.setMe(lat, lng);
+    if (trackingFollowMode || first) trackingMap.goTo(lat, lng);
   }
-  if (trackingMap) { trackingMap.remove(); trackingMap = null; }
-  trackingUserMarker = null;
-  switchView("home");
+
+  // Angkot yang jalurnya paling dekat dengan posisi sekarang dianggap sedang dinaiki.
+  const near = trackingTrip.legs.filter(l => l.type === "ride")
+    .map(leg => ({ leg, ...Peta.progress(leg.path, lat, lng) }))
+    .sort((a, b) => a.off - b.off)[0];
+  const status = document.getElementById("tracking-coords");
+  if (near.off > 300) status.textContent = `Kamu ${formatMeters(near.off)} dari jalur angkot ${near.leg.route.nomor}`;
+  else if (near.left < 400) status.textContent = `Siap-siap turun di ${near.leg.alight.name}, ${formatMeters(near.left)} lagi`;
+  else status.textContent = `${formatMeters(near.left)} lagi turun di ${near.leg.alight.name}`;
+  document.getElementById("tracking-speed").textContent = speed !== null ? `Kecepatan ${Math.round(speed * 3.6)} km/jam` : t("tracking_monitoring");
+}
+
+function stopTracking() {
+  if (trackingWatchId !== null) navigator.geolocation.clearWatch(trackingWatchId);
+  trackingWatchId = null;
+  trackingTrip = null;
+  trackingMap?.remove();
+  trackingMap = null;
+  switchView("result");
 }
 
 async function initApp() {
@@ -1203,7 +1136,7 @@ async function initApp() {
   const centerBtn = document.getElementById("tracking-center-btn");
   if (centerBtn) {
     centerBtn.addEventListener("click", () => {
-      if (trackingUserMarker && trackingMap) trackingMap.setView(trackingUserMarker.getLatLng(), 15);
+      if (trackingLast && trackingMap) trackingMap.goTo(trackingLast.coords.latitude, trackingLast.coords.longitude);
     });
   }
 
@@ -1219,6 +1152,9 @@ async function initApp() {
   const modalBackdrop = document.getElementById("modal-backdrop");
   if (modalClose) modalClose.addEventListener("click", closeRouteDetail);
   if (modalBackdrop) modalBackdrop.addEventListener("click", closeRouteDetail);
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !document.fullscreenElement && !document.getElementById("route-detail-modal")?.classList.contains("hidden")) closeRouteDetail();
+  });
 
   const countBadge = document.getElementById("route-count-badge");
   if (countBadge && typeof ANGKOT_ROUTES !== 'undefined') {
