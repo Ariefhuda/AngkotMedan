@@ -3,7 +3,7 @@
 // data/jalur.json disiapkan sekali oleh scripts/siapkan-jalur.js dari data OpenStreetMap (lewat OSRM):
 // satu garis untuk tiap pasangan halte berurutan. Halaman tidak perlu lagi menghubungi OSRM.
 
-const { distanceMeters } = require("./engine");
+const { distanceMeters } = require("./geo");
 
 const LOOP_MAX_M = 900;      // putaran balik sependek ini dipotong
 const LOOP_MIN_M = 120;
@@ -79,7 +79,7 @@ function removeLoops(points) {
       const a = points[i - 1], n = Math.floor(distanceMeters(a, p) / 15);
       for (let k = 1; k <= n; k++) {
         const t = k / (n + 1);
-        dense.push({ p: [a[0] + (p[0] - a[0]) * t, a[1] + (p[1] - a[1]) * t], real: false });
+        dense.push({ p: [a[0] + (p[0] - a[0]) * t, a[1] + (p[1] - a[1]) * t, p[2]], real: false });
       }
     }
     dense.push({ p, real: true });
@@ -96,17 +96,27 @@ function removeLoops(points) {
     if (dense[i].real || jump) out.push(dense[i].p);
     if (jump) { out.push(dense[jump].p); i = jump; }
   }
-  return out.map(([lat, lng]) => [Math.round(lat * 1e5) / 1e5, Math.round(lng * 1e5) / 1e5]);
+  return out.map(([lat, lng, street]) => [Math.round(lat * 1e5) / 1e5, Math.round(lng * 1e5) / 1e5, street]);
 }
 
-function createRoads(segments) {
-  // Garis untuk deretan halte. Ruas yang belum punya data jalan digambar lurus.
+// data: isi data/jalur.json, yaitu { names, ruas: { "asal>tujuan": [garis, [jumlah titik, nomor nama, ...]] } }.
+function createRoads({ names, ruas }) {
+  function segment(a, b) {
+    const found = ruas[segmentKey(a, b)];
+    if (!found) return [a, b];
+    const [text, runs] = found;
+    const points = decode(text);
+    let i = 0;
+    for (let r = 0; r < runs.length; r += 2) {
+      for (let n = 0; n < runs[r] && i < points.length; n++) points[i++].push(names[runs[r + 1]]);
+    }
+    return points;
+  }
+  // Garis untuk deretan halte: [lat, lng, nama jalan]. Ruas yang belum punya data jalan digambar lurus.
   function path(coords) {
     const merged = [];
     for (let i = 1; i < coords.length; i++) {
-      if (same(coords[i - 1], coords[i])) continue;
-      const text = segments[segmentKey(coords[i - 1], coords[i])];
-      merged.push(...(text ? decode(text) : [coords[i - 1], coords[i]]));
+      if (!same(coords[i - 1], coords[i])) merged.push(...segment(coords[i - 1], coords[i]));
     }
     const clean = removeLoops(removeSpurs(merged));
     return clean.length >= 2 ? clean : coords;

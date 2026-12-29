@@ -5,7 +5,9 @@ const { stopsMatch, searchStops } = require("../server/match");
 
 const routes = require("../data/routes.json");
 const stops = require("../data/stops.json");
-const engine = createEngine({ routes, stops });
+const { createRoads } = require("../server/roads");
+const { distanceMeters } = require("../server/geo");
+const engine = createEngine({ routes, stops, roads: createRoads(require("../data/jalur.json")) });
 
 const at = (name) => ({ name, lat: stops[name][0], lng: stops[name][1] });
 const plan = (a, b) => engine.plan(at(a), at(b));
@@ -52,6 +54,7 @@ test("setiap langkah naik angkot menempuh minimal satu halte dan tidak mengulang
         legs.forEach((leg, k) => {
           assert.ok(leg.stopCount >= 1);
           if (k > 0) assert.notEqual(leg.route.id, legs[k - 1].route.id);
+          assert.doesNotMatch(legs[0].board.name + legs.at(-1).alight.name, /overpass|underpass|^tol$/i);
         });
         assert.equal(it.transfers, legs.length - 1);
       }
@@ -69,10 +72,50 @@ test("trayek satu arah tidak dinaiki melawan arah", () => {
         for (const leg of rides(it)) {
           const waypoints = oneWay.get(leg.route.id);
           if (!waypoints) continue;
-          assert.ok(waypoints.indexOf(leg.board.name) < waypoints.lastIndexOf(leg.alight.name),
-            `${leg.route.id}: ${leg.board.name} -> ${leg.alight.name}`);
+          const passed = leg.stops.slice(1, -1).map((s) => s.name);
+          let last = -1;
+          for (const name of passed) {
+            const next = waypoints.indexOf(name, last + 1);
+            assert.ok(next > last, `${leg.route.id}: ${passed.join(" > ")}`);
+            last = next;
+          }
         }
       }
+    }
+  }
+});
+
+test("naik di titik terdekat di jalan yang dilewati angkot, bukan disuruh ke halte yang jauh", () => {
+  // Acak tapi tetap: titik-titik di dalam kota.
+  let checked = 0;
+  for (let i = 0; i < 40; i++) {
+    const from = { name: "Lokasi saya", lat: 3.555 + ((i * 37) % 60) / 1000, lng: 98.645 + ((i * 53) % 65) / 1000 };
+    for (const it of engine.plan(from, at("Amplas")).itineraries) {
+      const first = rides(it)[0];
+      const walk = distanceMeters([from.lat, from.lng], first.board.coord);
+      const nearest = Math.min(...first.path.map((p) => distanceMeters([from.lat, from.lng], p)));
+      assert.ok(walk <= nearest + 30, `angkot ${first.route.nomor}: jalan ${Math.round(walk)} m, padahal lewat ${Math.round(nearest)} m dari titik awal`);
+      if (it.legs[0].type === "walk") assert.deepEqual(it.legs[0].from.coord, [from.lat, from.lng]);
+      checked++;
+    }
+  }
+  assert.ok(checked > 40);
+});
+
+test("langkah tersambung: tiap langkah mulai di tempat langkah sebelumnya selesai", () => {
+  for (const [a, b] of [["USU", "Amplas"], ["Simp. Pos", "Belawan"], ["Helvetia", "Tembung"], ["Padang Bulan", "Sambu"]]) {
+    for (const it of plan(a, b).itineraries) {
+      it.legs.forEach((leg, i) => {
+        const start = leg.type === "walk" ? leg.from.coord : leg.board.coord;
+        const before = it.legs[i - 1];
+        const end = !before ? [at(a).lat, at(a).lng] : before.type === "walk" ? before.to.coord : before.alight.coord;
+        assert.ok(distanceMeters(start, end) < 41, `${a} ke ${b}, langkah ${i + 1}`);
+        if (leg.type === "ride") {
+          assert.deepEqual(leg.path[0], leg.board.coord);
+          assert.deepEqual(leg.path.at(-1), leg.alight.coord);
+          for (const p of [leg.board, leg.alight]) assert.ok(p.name && typeof p.stop === "boolean");
+        }
+      });
     }
   }
 });

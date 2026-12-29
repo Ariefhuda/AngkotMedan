@@ -8,9 +8,9 @@ const routes = require("../data/routes.json");
 const stops = require("../data/stops.json");
 const popular = require("../data/popular.json");
 
-const engine = createEngine({ routes, stops });
 const places = createPlaces(stops);
 const roads = createRoads(require("../data/jalur.json"));
+const engine = createEngine({ routes, stops, roads });
 
 const reply = (body, status = 200, headers = {}) => ({ status, body, headers });
 const text = (value, max) => (typeof value === "string" ? value.trim().slice(0, max) : "");
@@ -43,20 +43,13 @@ async function navigate(query) {
   if (from.unknown) return reply({ itineraries: [], reason: "unknown_origin", text: from.unknown });
   if (to.unknown) return reply({ itineraries: [], reason: "unknown_destination", text: to.unknown });
 
-  const result = engine.plan(from.point, to.point);
-  // path: garis angkot yang mengikuti jalan raya, untuk digambar di peta.
-  for (const it of result.itineraries) {
-    for (const leg of it.legs) {
-      if (leg.type === "ride") leg.path = roads.path(leg.stops.map((s) => s.coord));
-    }
-  }
-  return reply({ from: from.point, to: to.point, ...result });
+  return reply({ from: from.point, to: to.point, ...engine.plan(from.point, to.point) });
 }
 
 function linePath(id) {
   const line = engine.lines.find((l) => l.route.id === id);
   if (!line) return reply({ error: "Trayek tidak ada" }, 404);
-  return reply({ id, path: roads.path(line.stops.map((s) => engine.places[s.place].coord)) }, 200, { "Cache-Control": "public, max-age=3600" });
+  return reply({ id, path: roads.path(line.stops.map((s) => engine.places[s.place].coord)).map((p) => [p[0], p[1]]) }, 200, { "Cache-Control": "public, max-age=3600" });
 }
 
 // pathname tanpa awalan /api, misalnya "/navigate".

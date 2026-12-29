@@ -324,3 +324,4 @@ button.step-mark:hover { background: var(--angkot); }
 }
 
 ::selection { background: var(--angkot); color: var(--ink); }
+.step-off { margin-top: 0.5rem; }

@@ -592,7 +592,7 @@ async function useMyLocation({ auto = false } = {}) {
   if (!auto) {
     showSearchError("");
     const asking = (await Lokasi.permission()) === "prompt";
-    showGpsStatus("wait", asking ? "Ketuk Izinkan di pesan browser. Lokasimu dipakai untuk mencari halte terdekat." : "Mencari posisimu...");
+    showGpsStatus("wait", asking ? "Ketuk Izinkan di pesan browser. Lokasimu dipakai sebagai titik awal." : "Mencari posisimu...");
   }
   try {
     const { coords } = await Lokasi.get();
@@ -606,7 +606,7 @@ async function useMyLocation({ auto = false } = {}) {
     setPoint(input, document.getElementById("origin-resolved"),
       { name: GPS_NAME, lat: coords.latitude, lng: coords.longitude, gps: Date.now() });
     if (coords.accuracy > 300) showGpsStatus("warn", `Posisinya kurang tepat, bisa meleset ${formatMeters(coords.accuracy)}. Kalau hasilnya aneh, ketik nama tempatnya.`);
-    else showGpsStatus("ok", near ? `Posisi didapat. Halte terdekat: ${near.name}, ${formatMeters(near.meters)}.` : "Posisi didapat.");
+    else showGpsStatus("ok", near ? `Posisi didapat, dekat ${near.name}. Rute dimulai dari sini.` : "Posisi didapat.");
   } catch (err) {
     if (auto) return;
     showGpsStatus("warn", Lokasi.MESSAGES[err.kind] || Lokasi.MESSAGES.off, err.kind === "unsupported" ? null : () => useMyLocation());
@@ -714,6 +714,12 @@ function formatMeters(m) {
   return m >= 1000 ? `${(m / 1000).toFixed(1).replace(".", ",")} km` : `${Math.round(m / 10) * 10} m`;
 }
 
+// Tempat naik atau turun: halte, atau pinggir jalan yang dilewati angkot.
+function spot(point, bold = false) {
+  const name = bold ? `<b>${escapeHtml(point.name)}</b>` : point.name;
+  return point.stop === false ? `pinggir ${name}` : `halte ${name}`;
+}
+
 function formatMinutes(min) {
   if (min < 60) return `${min} mnt`;
   const h = Math.floor(min / 60), m = min % 60;
@@ -733,14 +739,14 @@ function emptyResultMessage(result) {
     const place = result.reason === "no_stop_near_origin" ? from : to;
     const near = result.nearest;
     return {
-      title: "Tidak ada halte angkot di dekat situ",
-      body: `Dalam jarak 1 km dari <strong>${place}</strong> tidak ada halte yang tercatat. Halte terdekat adalah <strong>${escapeHtml(near.name)}</strong>, sekitar ${formatMeters(near.meters)} dari sana. Coba cari dari halte itu.`,
+      title: "Tidak ada angkot yang lewat dekat situ",
+      body: `Dalam jarak 1 km dari <strong>${place}</strong> tidak ada jalan yang dilewati angkot. Halte terdekat adalah <strong>${escapeHtml(near.name)}</strong>, sekitar ${formatMeters(near.meters)} dari sana. Coba cari dari halte itu.`,
     };
   }
   return {
     icon: "search-x",
     title: "Belum ada rangkaian angkot ke sana",
-    body: `Dari <strong>${from}</strong> ke <strong>${to}</strong> tidak ketemu rute dengan paling banyak dua kali pindah angkot. Coba pilih halte lain di dekat asal atau tujuan.`,
+    body: `Dari <strong>${from}</strong> ke <strong>${to}</strong> tidak ketemu rute dengan paling banyak dua kali pindah angkot. Coba pilih tempat lain di dekat asal atau tujuan.`,
   };
 }
 
@@ -779,7 +785,7 @@ function renderResults() {
       </section>
       <div class="trips">`;
     html += itineraries.map((it, i) => renderItinerary(it, i)).join("");
-    html += `<p class="note">Waktu dan jarak adalah perkiraan dari posisi halte, bukan dari kondisi lalu lintas. Angkot tidak punya jadwal tetap, jadi waktu tunggu bisa lebih lama.</p></div>`;
+    html += `<p class="note">Waktu dan jarak adalah perkiraan dari peta jalan, bukan dari kondisi lalu lintas. Angkot tidak punya jadwal tetap, jadi waktu tunggu bisa lebih lama.</p></div>`;
   }
 
   container.innerHTML = html;
@@ -811,7 +817,7 @@ function setupResultMap(container, itineraries) {
   const playBtn = document.getElementById("play-btn");
   const summary = () => {
     const rides = itineraries[activeTrip].legs.filter(l => l.type === "ride");
-    status.textContent = `Naik ${rides.map(l => l.route.nomor).join(", lalu ")}, turun di ${rides[rides.length - 1].alight.name}.`;
+    status.textContent = `Naik ${rides.map(l => l.route.nomor).join(", lalu ")}, turun di ${spot(rides[rides.length - 1].alight)}.`;
   };
   const setPlaying = (on) => {
     playBtn.innerHTML = `<i data-lucide="${on ? "square" : "play"}"></i><span>${on ? "Berhenti" : "Putar perjalanan"}</span>`;
@@ -835,8 +841,8 @@ function setupResultMap(container, itineraries) {
     resultMap.play({
       onLeg: ({ kind, leg }) => {
         status.textContent = kind === "ride"
-          ? `Naik angkot ${leg.route.nomor} arah ${leg.towards}, turun di ${leg.alight.name}.`
-          : `Jalan kaki ${formatMeters(leg.meters)} ke ${leg.to.name}.`;
+          ? `Naik angkot ${leg.route.nomor} arah ${leg.towards}, turun di ${spot(leg.alight)}.`
+          : `Jalan kaki ${formatMeters(leg.meters)} ke ${leg.to.stop === undefined ? leg.to.name : spot(leg.to)}.`;
       },
       onEnd: () => setPlaying(false),
     }).catch(() => { setPlaying(false); status.textContent = "Angkot 3D tidak bisa dimuat. Periksa koneksi, lalu coba lagi."; });
@@ -879,11 +885,12 @@ function renderItinerary(it, index) {
   const steps = it.legs.map((leg, i) => {
     if (leg.type === "walk") {
       const isLast = i === it.legs.length - 1;
-      const target = isLast ? `ke tujuan, <b>${escapeHtml(leg.to.name)}</b>` : `ke halte <b>${escapeHtml(leg.to.name)}</b>`;
+      const target = isLast ? `ke tujuan, <b>${escapeHtml(leg.to.name)}</b>` : `ke ${spot(leg.to, true)}`;
+      const hint = !isLast && leg.to.near ? `, dekat ${escapeHtml(leg.to.near)}` : "";
       return `
         <li class="step step-walk">
           <button type="button" class="step-mark" data-leg="${i}" aria-label="Tunjukkan jalan kaki ini di peta" title="Tunjukkan di peta"><i data-lucide="footprints"></i></button>
-          Jalan kaki sekitar <b>${formatMeters(leg.meters)}</b> ${target}.
+          Jalan kaki sekitar <b>${formatMeters(leg.meters)}</b> ${target}${hint}.
           <small>Kira-kira ${leg.minutes} menit</small>
         </li>`;
     }
@@ -899,9 +906,11 @@ function renderItinerary(it, index) {
     return `
         <li class="step">
           <button type="button" class="step-mark" data-leg="${i}" aria-label="Tunjukkan angkot ${escapeHtml(leg.route.nomor)} di peta" title="Tunjukkan di peta"><i data-lucide="bus-front"></i></button>
-          <span class="step-label">${isTransfer ? "Pindah angkot di" : "Naik di"} ${escapeHtml(leg.board.name)}</span>
+          <span class="step-label">${isTransfer ? "Pindah angkot di" : "Naik di"} ${escapeHtml(spot(leg.board))}</span>
           <div class="step-ride">${platHtml(leg.route)}<span>Angkot <b>${escapeHtml(leg.route.nomor)}</b> warna ${escapeHtml(livery.label).toLowerCase()}, arah <b>${escapeHtml(leg.towards)}</b></span></div>
-          Turun di <b>${escapeHtml(leg.alight.name)}</b>, ${leg.stopCount === 1 ? "halte berikutnya" : `halte ke-${leg.stopCount} setelah naik`}.
+          ${leg.board.stop === false ? `<small>Tunggu di sisi jalan yang searah laju angkot, lalu lambaikan tangan.</small>` : ""}
+          <div class="step-off">
+          Turun di ${spot(leg.alight, true)}${passed.length ? `, setelah lewat ${escapeHtml(passed[passed.length - 1].name)}` : ""}.</div>
           <small>${escapeHtml(leg.route.operator)}, sekitar ${formatMeters(leg.km * 1000)}, kira-kira ${formatMinutes(leg.minutes)}</small>${passedHtml}
         </li>`;
   }).join("");
@@ -919,6 +928,10 @@ function renderItinerary(it, index) {
       </summary>
       <div class="trip-body">
         <ol class="steps">
+          <li class="step step-start">
+            <span class="step-mark"><i data-lucide="map-pin"></i></span>
+            Mulai dari <b>${escapeHtml(searchResults.from.name)}</b>
+          </li>
           ${steps}
           <li class="step step-end">
             <span class="step-mark"><i data-lucide="flag"></i></span>
@@ -1000,7 +1013,7 @@ function setupSuggestions(inputEl, hiddenEl, listEl, { gps = false } = {}) {
   };
   const offerGps = () => {
     if (gps && !inputEl.value.trim() && !gpsBusy && Lokasi.supported()) {
-      show([{ name: GPS_NAME, detail: "Pakai GPS, lalu cari halte terdekat", icon: "locate-fixed", pick: () => useMyLocation() }]);
+      show([{ name: GPS_NAME, detail: "Mulai dari posisimu sekarang", icon: "locate-fixed", pick: () => useMyLocation() }]);
     }
   };
 
@@ -1199,7 +1212,7 @@ function startTracking(itinerary) {
   setFollow(true);
   const rides = itinerary.legs.filter(l => l.type === "ride");
   document.getElementById("tracking-route-name").textContent = rides.map(l => `Angkot ${l.route.nomor}`).join(", lalu ");
-  document.getElementById("tracking-route-info").textContent = `Turun terakhir di ${rides[rides.length - 1].alight.name}. Biarkan halaman ini terbuka selama perjalanan.`;
+  document.getElementById("tracking-route-info").textContent = `Turun terakhir di ${spot(rides[rides.length - 1].alight)}. Biarkan halaman ini terbuka selama perjalanan.`;
   updateStepButton("ke-halte");
 
   Peta.mount(document.getElementById("tracking-map"), { page: false }, (view) => {
@@ -1265,17 +1278,18 @@ function updateStepButton(phase) {
 
 function showTrackingState(state) {
   const { phase, ride, target, meters } = state;
-  const place = target.name;
+  const place = target.stop === undefined ? target.name : spot(target);
+  const Place = place[0].toUpperCase() + place.slice(1);
   const far = meters === null ? "" : formatMeters(meters);
   let title, detail, tone = "", alert = "";
 
   if (phase === "ke-halte") {
     const take = `angkot ${ride.route.nomor} warna ${getLiveryColor(ride.route.warna).label.toLowerCase()}, arah ${ride.towards}`;
     title = state.waiting ? `Tunggu angkot ${ride.route.nomor} di sini` : `${state.transfer ? "Pindah: jalan" : "Jalan"} ke ${place}${far && `, ${far} lagi`}`;
-    detail = state.waiting ? `Naik ${take}.` : `Di sana naik ${take}.`;
+    detail = state.waiting ? `Naik ${take}.${target.stop === false ? " Lambaikan tangan ke angkotnya." : ""}` : `Di sana naik ${take}.`;
   } else if (phase === "naik") {
     if (state.missed) {
-      title = `${place} sudah lewat ${formatMeters(state.missedBy)}`;
+      title = `${Place} sudah lewat ${formatMeters(state.missedBy)}`;
       detail = "Minta berhenti sekarang, lalu jalan kaki balik.";
       tone = alert = "turun";
     } else if (state.off) {

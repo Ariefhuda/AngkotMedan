@@ -1,33 +1,31 @@
 // Mesin pencari rute angkot.
 //
-// Perjalanan dimodelkan sebagai graf: orang berjalan kaki ke halte, naik angkot,
-// boleh pindah angkot (di halte yang sama atau halte lain yang dekat), lalu berjalan
-// kaki ke tujuan. Rute dengan perkiraan waktu paling singkat dicari dengan Dijkstra.
+// Angkot bisa disetop di mana saja sepanjang jalan yang dilewatinya. Jadi orang berjalan dari lokasinya ke
+// titik terdekat di jalur angkot (pinggir jalan atau halte), naik, boleh pindah angkot di halte, lalu turun
+// di titik jalur yang paling dekat dengan tujuan. Perjalanan dengan perkiraan waktu paling singkat dicari
+// dengan Dijkstra.
+
+const { distanceMeters, measure, nearestOnEdge, pointAt } = require("./geo");
 
 const WALK_M_PER_MIN = 75;        // sekitar 4,5 km/jam
 const WALK_DETOUR = 1.3;          // jalan kaki tidak pernah lurus
 const RIDE_KM_PER_HOUR = 20;      // kecepatan rata-rata angkot dalam kota, termasuk berhenti
-const RIDE_DETOUR = 1.25;         // jalan raya lebih panjang daripada garis lurus antarhalte
+const RIDE_DETOUR = 1.25;         // dipakai kalau garis jalannya belum ada
 const WAIT_MIN = 5;               // menunggu angkot lewat
 const TRANSFER_PENALTY_MIN = 6;   // repotnya pindah angkot, di luar waktu tunggu
 const MAX_RIDES = 3;              // paling banyak dua kali pindah
-const ACCESS_RADIUS_M = 1000;     // jalan kaki terjauh dari asal ke halte, dan dari halte ke tujuan
+const ACCESS_RADIUS_M = 1000;     // jalan kaki terjauh dari asal ke jalur angkot, dan dari jalur ke tujuan
 const TRANSFER_RADIUS_M = 350;    // jalan kaki terjauh saat pindah angkot
 const SAME_PLACE_M = 60;          // halte sedekat ini dianggap satu tempat
 const WALK_ONLY_M = 400;          // asal dan tujuan sedekat ini tidak perlu angkot
 const MAX_RESULTS = 5;
-
-function distanceMeters(a, b) {
-  const R = 6371000;
-  const rad = (deg) => (deg * Math.PI) / 180;
-  const dLat = rad(b[0] - a[0]);
-  const dLng = rad(b[1] - a[1]);
-  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a[0])) * Math.cos(rad(b[0])) * Math.sin(dLng / 2) ** 2;
-  return 2 * R * Math.asin(Math.sqrt(h));
-}
+const MIN_RIDE_M = 250;           // naik angkot sependek ini tidak ada gunanya
+const AT_STOP_M = 80;             // naik atau turun sedekat ini dari halte disebut "di halte"
+const NO_STOPPING = /^tol$|overpass|underpass|fly ?over|layang/i; // angkot tidak bisa disetop di sini
+const STEP_WALK_M = 40;           // jalan kaki lebih pendek dari ini tidak perlu jadi langkah sendiri
 
 const walkMinutes = (meters) => (meters * WALK_DETOUR) / WALK_M_PER_MIN;
-const rideMinutes = (meters) => Math.max(1, ((meters * RIDE_DETOUR) / 1000 / RIDE_KM_PER_HOUR) * 60);
+const rideMinutes = (meters) => (meters / 1000 / RIDE_KM_PER_HOUR) * 60;
 
 // Antrean prioritas sederhana (binary heap) untuk Dijkstra.
 class MinHeap {
@@ -65,7 +63,8 @@ class MinHeap {
   }
 }
 
-function createEngine({ routes, stops }) {
+function createEngine({ routes, stops, roads = null }) {
+  const rideFactor = roads ? 1 : RIDE_DETOUR;
   // Tempat: halte-halte yang berimpit (nama berbeda untuk lokasi yang sama) digabung jadi satu simpul.
   const names = Object.keys(stops);
   const placeOf = new Map();
@@ -95,17 +94,58 @@ function createEngine({ routes, stops }) {
     }))
     .filter((line) => line.stops.length >= 2);
 
-  // Untuk tiap tempat: trayek mana saja yang lewat, dan di urutan ke berapa.
-  const boardings = places.map(() => []);
-  lines.forEach((line, lineIdx) => {
-    line.stops.forEach((stop, idx) => boardings[stop.place].push({ lineIdx, idx }));
-  });
+  // Arah jalan: satu trayek pulang-pergi jadi dua lintasan. Tiap lintasan punya garis di jalan raya dan letak haltenya di garis itu.
+  const tracks = [];
+  for (const line of lines) {
+    for (const forward of line.route.pp ? [true, false] : [true]) {
+      const seq = forward ? line.stops : [...line.stops].reverse();
+      const coords = seq.map((s) => places[s.place].coord);
+      const path = roads ? roads.path(coords) : coords;
+      const at = measure(path);
+      // Halte ditempelkan ke garis secara berurutan, supaya tidak tertukar di jalur yang bersilangan.
+      let from = 0;
+      const stopAt = seq.map((_, i) => {
+        if (i === 0) return 0;
+        if (i === seq.length - 1) return at[at.length - 1];
+        let best = null;
+        for (let e = 1; e < path.length; e++) {
+          if (at[e] < from) continue;
+          const hit = nearestOnEdge(path, at, e, coords[i], from, Infinity);
+          if (!best || hit.meters < best.meters - 5) best = hit;
+        }
+        from = best.along;
+        return from;
+      });
+      tracks.push({ route: line.route, towards: forward ? line.route.tujuan : line.route.asal, stops: seq, path, at, stopAt });
+    }
+  }
 
-  function placesNear(coord, radius) {
-    return places
-      .map((p) => ({ place: p.id, meters: distanceMeters(coord, p.coord) }))
-      .filter((p) => p.meters <= radius)
-      .sort((a, b) => a.meters - b.meters);
+  // Untuk tiap tempat: lintasan mana saja yang lewat, dan di urutan ke berapa.
+  const boardings = places.map(() => []);
+  tracks.forEach((track, t) => track.stops.forEach((stop, idx) => {
+    if (idx < track.stops.length - 1) boardings[stop.place].push({ t, idx });
+  }));
+
+  // Titik terdekat ke coord di tiap ruas antarhalte, selama masih terjangkau jalan kaki. Tol dan jalan layang dilewati.
+  function reachable(coord) {
+    const found = [];
+    const kLng = 111320 * Math.cos((coord[0] * Math.PI) / 180);
+    tracks.forEach((track, t) => {
+      const { path, at, stopAt } = track;
+      let seg = 0;
+      const best = new Map();
+      for (let e = 1; e < path.length; e++) {
+        while (seg < stopAt.length - 2 && stopAt[seg + 1] <= at[e - 1]) seg++;
+        const slack = at[e] - at[e - 1] + ACCESS_RADIUS_M;
+        if (Math.abs(path[e][0] - coord[0]) * 111320 > slack || Math.abs(path[e][1] - coord[1]) * kLng > slack || NO_STOPPING.test(path[e][2])) continue;
+        for (let k = seg; k < stopAt.length - 1 && stopAt[k] <= at[e]; k++) {
+          const hit = nearestOnEdge(path, at, e, coord, stopAt[k], stopAt[k + 1]);
+          if (hit.meters <= ACCESS_RADIUS_M && (!best.has(k) || hit.meters < best.get(k).meters)) best.set(k, hit);
+        }
+      }
+      for (const [k, hit] of best) found.push({ t, seg: k, along: hit.along, meters: hit.meters });
+    });
+    return found;
   }
 
   function nearestStop(coord) {
@@ -117,23 +157,24 @@ function createEngine({ routes, stops }) {
     return best;
   }
 
-  // Kunci keadaan. Berjalan kaki: F|tempat|jumlahNaik|baruSajaJalan. Di dalam angkot: B|trayek|urutan|arah|jumlahNaik.
+  // Kunci keadaan. Di halte, mau pindah: F|tempat|jumlahNaik|baruSajaJalan. Di dalam angkot, tepat di halte: B|lintasan|urutan|jumlahNaik.
   const footKey = (place, rides, walked) => `F|${place}|${rides}|${walked ? 1 : 0}`;
-  const boardKey = (lineIdx, idx, dir, rides) => `B|${lineIdx}|${idx}|${dir}|${rides}`;
+  const boardKey = (t, idx, rides) => `B|${t}|${idx}|${rides}`;
+  const rideCost = (meters) => rideMinutes(meters * rideFactor);
 
   function plan(from, to) {
     const fromCoord = [from.lat, from.lng];
     const toCoord = [to.lat, to.lng];
     const straight = distanceMeters(fromCoord, toCoord);
-    if (straight <= WALK_ONLY_M) {
-      return { itineraries: [], reason: "walk", meters: Math.round(straight), minutes: Math.ceil(walkMinutes(straight)) };
-    }
+    const onFoot = () => ({ itineraries: [], reason: "walk", meters: Math.round(straight * WALK_DETOUR), minutes: Math.ceil(walkMinutes(straight)) });
+    if (straight <= WALK_ONLY_M) return onFoot();
 
-    const access = placesNear(fromCoord, ACCESS_RADIUS_M);
-    const egress = placesNear(toCoord, ACCESS_RADIUS_M);
+    const access = reachable(fromCoord);
+    const egress = reachable(toCoord);
     if (access.length === 0) return { itineraries: [], reason: "no_stop_near_origin", nearest: nearestStop(fromCoord) };
     if (egress.length === 0) return { itineraries: [], reason: "no_stop_near_destination", nearest: nearestStop(toCoord) };
-    const egressMeters = new Map(egress.map((e) => [e.place, e.meters]));
+    const exits = new Map();
+    for (const e of egress) exits.set(`${e.t}|${e.seg}`, e);
 
     const dist = new Map();
     const prev = new Map();
@@ -145,9 +186,18 @@ function createEngine({ routes, stops }) {
         heap.push(cost, key);
       }
     };
+    const candidates = [];
 
+    // Naik di pinggir jalan: langsung terbawa ke halte berikutnya di lintasan itu.
     for (const a of access) {
-      relax(footKey(a.place, 0, true), walkMinutes(a.meters), null, { type: "access", place: a.place, meters: a.meters });
+      const track = tracks[a.t];
+      const start = walkMinutes(a.meters) + WAIT_MIN;
+      relax(boardKey(a.t, a.seg + 1, 1), start + rideCost(track.stopAt[a.seg + 1] - a.along), null, { type: "hail", along: a.along });
+      // Tujuan bisa ada di ruas yang sama, sebelum halte berikutnya.
+      const exit = exits.get(`${a.t}|${a.seg}`);
+      if (exit && exit.along - a.along >= MIN_RIDE_M) {
+        candidates.push({ key: null, t: a.t, hail: a.along, exit, total: start + rideCost(exit.along - a.along) + walkMinutes(exit.meters) });
+      }
     }
 
     while (heap.size > 0) {
@@ -160,42 +210,24 @@ function createEngine({ routes, stops }) {
         const rides = Number(parts[2]);
         const walked = parts[3] === "1";
         if (rides < MAX_RIDES) {
-          const boardCost = WAIT_MIN + (rides > 0 ? TRANSFER_PENALTY_MIN : 0);
-          for (const { lineIdx, idx } of boardings[place]) {
-            const line = lines[lineIdx];
-            if (idx < line.stops.length - 1) relax(boardKey(lineIdx, idx, 1, rides + 1), cost + boardCost, key, { type: "board" });
-            if (idx > 0 && line.route.pp) relax(boardKey(lineIdx, idx, -1, rides + 1), cost + boardCost, key, { type: "board" });
-          }
+          for (const { t, idx } of boardings[place]) relax(boardKey(t, idx, rides + 1), cost + WAIT_MIN + TRANSFER_PENALTY_MIN, key, { type: "board" });
         }
-        // Jalan kaki ke halte lain hanya untuk pindah angkot, dan tidak dua kali berturut-turut.
-        if (rides > 0 && !walked) {
-          for (const link of walkLinks[place]) {
-            relax(footKey(link.to, rides, true), cost + walkMinutes(link.meters), key, { type: "walk", meters: link.meters });
-          }
+        // Jalan kaki ke halte lain untuk pindah angkot, tidak dua kali berturut-turut.
+        if (!walked) {
+          for (const link of walkLinks[place]) relax(footKey(link.to, rides, true), cost + walkMinutes(link.meters), key, { type: "walk" });
         }
       } else {
-        const lineIdx = Number(parts[1]);
+        const t = Number(parts[1]);
         const idx = Number(parts[2]);
-        const dir = Number(parts[3]);
-        const rides = Number(parts[4]);
-        const line = lines[lineIdx];
-        relax(footKey(line.stops[idx].place, rides, false), cost, key, { type: "alight" });
-        const next = idx + dir;
-        if (next >= 0 && next < line.stops.length) {
-          const meters = distanceMeters(places[line.stops[idx].place].coord, places[line.stops[next].place].coord);
-          relax(boardKey(lineIdx, next, dir, rides), cost + rideMinutes(meters), key, { type: "ride", meters });
+        const rides = Number(parts[3]);
+        const track = tracks[t];
+        relax(footKey(track.stops[idx].place, rides, false), cost, key, { type: "alight" });
+        if (idx + 1 < track.stops.length) {
+          relax(boardKey(t, idx + 1, rides), cost + rideCost(track.stopAt[idx + 1] - track.stopAt[idx]), key, { type: "ride" });
+          const exit = exits.get(`${t}|${idx}`);
+          if (exit) candidates.push({ key, t, exit, total: cost + rideCost(exit.along - track.stopAt[idx]) + walkMinutes(exit.meters) });
         }
       }
-    }
-
-    // Kandidat: turun dari angkot di tempat yang masih terjangkau jalan kaki dari tujuan.
-    const candidates = [];
-    for (const [key, cost] of dist) {
-      if (!key.startsWith("B|")) continue;
-      const [, lineIdx, idx] = key.split("|").map(Number);
-      const meters = egressMeters.get(lines[lineIdx].stops[idx].place);
-      if (meters === undefined) continue;
-      candidates.push({ key, total: cost + walkMinutes(meters), egressMeters: meters });
     }
     candidates.sort((a, b) => a.total - b.total);
 
@@ -211,6 +243,8 @@ function createEngine({ routes, stops }) {
       if (rideIds.some((id, i) => id === rideIds[i - 1])) continue;
       const signature = rideIds.join(">");
       if (seen.has(signature)) continue;
+      // Naik angkot tidak masuk akal kalau jalan kakinya saja sudah sejauh jalan langsung ke tujuan.
+      if (itinerary.walkMeters >= straight * WALK_DETOUR) continue;
       // Rute yang lebih lama, lebih banyak pindah, dan tidak menghemat jalan kaki tidak perlu ditawarkan.
       const dominated = itineraries.some((kept) => kept.transfers < itinerary.transfers
         && kept.walkMeters <= itinerary.walkMeters + 150);
@@ -219,94 +253,92 @@ function createEngine({ routes, stops }) {
       itineraries.push(itinerary);
     }
 
+    if (itineraries.length === 0 && straight <= ACCESS_RADIUS_M * 1.5) return onFoot();
     if (itineraries.length === 0) return { itineraries: [], reason: "no_route" };
     return { itineraries };
 
     // Telusuri balik dari keadaan akhir, lalu susun menjadi langkah jalan kaki dan naik angkot.
     function build(candidate, origin, destination) {
-      const chain = [];
-      for (let key = candidate.key; key; key = prev.get(key).from) chain.unshift({ key, step: prev.get(key).step });
+      const rides = [];
+      let end = candidate.exit.along;
+      if (!candidate.key) rides.push({ t: candidate.t, start: candidate.hail, end });
+      for (let key = candidate.key; key; key = prev.get(key).from) {
+        const { step } = prev.get(key);
+        const [kind, t, idx] = key.split("|");
+        if (kind !== "B") continue;
+        const track = tracks[Number(t)];
+        end ??= track.stopAt[Number(idx)];
+        if (step.type === "ride") continue;
+        rides.unshift({ t: Number(t), start: step.type === "hail" ? step.along : track.stopAt[Number(idx)], end });
+        end = null;
+      }
+      if (rides.some((r) => r.end - r.start < MIN_RIDE_M)) return null;
 
       const legs = [];
-      let ride = null;
-      let footPlace = null;
-      for (const { key, step } of chain) {
-        const parts = key.split("|");
-        if (step.type === "access") {
-          footPlace = step.place;
-          if (step.meters > 1) {
-            legs.push(walkLeg({ name: origin.name, coord: [origin.lat, origin.lng] }, placePoint(step.place), step.meters));
-          }
-        } else if (step.type === "board") {
-          const line = lines[Number(parts[1])];
-          const stop = line.stops[Number(parts[2])];
-          // Arah yang dituju angkot: ujung trayek di sisi perjalanan. Ini yang tertulis di kaca depan angkot.
-          const forward = parts[3] === "1";
-          const towards = forward ? line.route.tujuan : line.route.asal;
-          ride = { type: "ride", route: publicRoute(line.route), towards, stops: [stopPoint(stop)], meters: 0 };
-        } else if (step.type === "ride") {
-          const line = lines[Number(parts[1])];
-          ride.stops.push(stopPoint(line.stops[Number(parts[2])]));
-          ride.meters += step.meters;
-        } else if (step.type === "alight") {
-          if (ride.stops.length < 2) return null;
-          legs.push(finishRide(ride));
-          footPlace = Number(parts[1]);
-          ride = null;
-        } else if (step.type === "walk") {
-          const target = Number(parts[1]);
-          legs.push(walkLeg(placePoint(footPlace), placePoint(target), step.meters));
-          footPlace = target;
-        }
+      let here = { name: origin.name, coord: [origin.lat, origin.lng] };
+      for (const ride of rides) {
+        const leg = rideLeg(ride);
+        const meters = distanceMeters(here.coord, leg.board.coord);
+        if (meters >= STEP_WALK_M) legs.push(walkLeg(here, leg.board, meters));
+        legs.push(leg);
+        here = leg.alight;
       }
-      // Kandidat berakhir di dalam angkot: turun di halte terakhir lalu jalan kaki ke tujuan.
-      if (!ride || ride.stops.length < 2) return null;
-      legs.push(finishRide(ride));
-      const last = ride.stops[ride.stops.length - 1];
-      if (candidate.egressMeters > 1) {
-        legs.push(walkLeg(last, { name: destination.name, coord: [destination.lat, destination.lng] }, candidate.egressMeters));
-      }
+      const goal = { name: destination.name, coord: [destination.lat, destination.lng] };
+      const meters = distanceMeters(here.coord, goal.coord);
+      if (meters >= STEP_WALK_M) legs.push(walkLeg(here, goal, meters));
 
-      // Satu tempat bisa punya beberapa nama. Langkah jalan kaki memakai nama yang sama
-      // dengan halte naik/turun di sebelahnya supaya petunjuknya tidak berganti-ganti nama.
-      legs.forEach((leg, i) => {
-        if (leg.type !== "walk") return;
-        if (legs[i - 1]?.type === "ride") leg.from = legs[i - 1].alight;
-        if (legs[i + 1]?.type === "ride") leg.to = legs[i + 1].board;
-      });
-      const rides = legs.filter((l) => l.type === "ride");
+      const rideLegs = legs.filter((l) => l.type === "ride");
       return {
         minutes: Math.round(candidate.total),
-        transfers: rides.length - 1,
+        transfers: rideLegs.length - 1,
         walkMeters: Math.round(legs.filter((l) => l.type === "walk").reduce((sum, l) => sum + l.meters, 0)),
-        rideKm: Math.round(rides.reduce((sum, l) => sum + l.km, 0) * 10) / 10,
+        rideKm: Math.round(rideLegs.reduce((sum, l) => sum + l.km, 0) * 10) / 10,
         legs,
       };
     }
   }
 
-  function placePoint(placeId) {
-    const p = places[placeId];
-    return { name: p.names[0], coord: p.coord };
-  }
-  function stopPoint(stop) {
-    return { name: stop.name, coord: places[stop.place].coord };
+  // Tempat naik atau turun di lintasan: halte kalau dekat, kalau tidak pinggir jalan beserta nama jalannya.
+  function pointOn(track, along) {
+    const { coord, edge } = pointAt(track.path, track.at, along);
+    const rounded = coord.map((v) => Math.round(v * 1e5) / 1e5);
+    let stop = null;
+    track.stops.forEach((s, i) => {
+      const gap = Math.abs(track.stopAt[i] - along);
+      if (gap <= AT_STOP_M && distanceMeters(places[s.place].coord, coord) <= AT_STOP_M * 2 && (!stop || gap < stop.gap)) stop = { name: s.name, gap };
+    });
+    if (stop) return { name: stop.name, coord: rounded, stop: true };
+    const near = nearestStop(coord);
+    // Titik di pertemuan dua jalan bisa kebagian nama jalan layang di sebelahnya; pakai nama jalan yang di bawah.
+    const street = [edge, edge + 1, edge - 1].map((e) => track.path[e]?.[2]).find((name) => name && !NO_STOPPING.test(name));
+    const point = { name: street ? street : `jalan dekat ${near.name}`, coord: rounded, stop: false };
+    if (street && near.meters <= 600) point.near = near.name;
+    return point;
   }
   function walkLeg(from, to, meters) {
     return { type: "walk", from, to, meters: Math.round(meters * WALK_DETOUR), minutes: Math.max(1, Math.round(walkMinutes(meters))) };
   }
-  function finishRide(ride) {
-    const km = (ride.meters * RIDE_DETOUR) / 1000;
+  function rideLeg({ t, start, end }) {
+    const track = tracks[t];
+    const board = pointOn(track, start);
+    const alight = pointOn(track, end);
+    const passed = track.stops
+      .map((s, i) => ({ name: s.name, coord: pointAt(track.path, track.at, track.stopAt[i]).coord, along: track.stopAt[i] }))
+      .filter((s) => s.along > start + AT_STOP_M && s.along < end - AT_STOP_M)
+      .map(({ name, coord }) => ({ name, coord }));
+    const inner = track.path.filter((_, i) => track.at[i] > start && track.at[i] < end).map((p) => [p[0], p[1]]);
+    const meters = (end - start) * rideFactor;
     return {
       type: "ride",
-      route: ride.route,
-      towards: ride.towards,
-      board: ride.stops[0],
-      alight: ride.stops[ride.stops.length - 1],
-      stops: ride.stops,
-      stopCount: ride.stops.length - 1,
-      km: Math.round(km * 10) / 10,
-      minutes: Math.max(1, Math.round(rideMinutes(ride.meters))),
+      route: publicRoute(track.route),
+      towards: track.towards,
+      board,
+      alight,
+      stops: [board, ...passed, alight],
+      stopCount: passed.length + 1,
+      path: [board.coord, ...inner, alight.coord],
+      km: Math.round(meters / 100) / 10,
+      minutes: Math.max(1, Math.round(rideMinutes(meters))),
     };
   }
   function publicRoute(route) {

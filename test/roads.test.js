@@ -1,12 +1,14 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { createEngine, distanceMeters } = require("../server/engine");
+const { createEngine } = require("../server/engine");
+const { distanceMeters } = require("../server/geo");
 const { createRoads, encode, decode, removeSpurs, removeLoops, segmentKey } = require("../server/roads");
 const { handleApi } = require("../server/api");
 
-const segments = require("../data/jalur.json");
+const jalur = require("../data/jalur.json");
+const segments = jalur.ruas;
 const engine = createEngine({ routes: require("../data/routes.json"), stops: require("../data/stops.json") });
-const roads = createRoads(segments);
+const roads = createRoads(jalur);
 
 test("encode dan decode garis jalan saling membalik", () => {
   const points = [[3.5613, 98.6568], [3.5752, 98.6838], [3.4976, 98.6819]];
@@ -21,7 +23,7 @@ test("simpangan pendek masuk-keluar gang dibuang, belokan biasa tidak", () => {
 
 test("putaran balik di jalan dua jalur dipotong, jalan lurus tetap utuh", () => {
   const lurus = [[3.59, 98.67], [3.595, 98.67], [3.6, 98.67]];
-  assert.deepEqual(removeLoops(lurus), lurus);
+  assert.deepEqual(removeLoops(lurus).map((p) => p.slice(0, 2)), lurus);
   // Lewat 200 m, putar balik di jalur seberang, putar balik lagi, lalu lanjut.
   const memutar = [[3.59, 98.67], [3.594, 98.67], [3.594, 98.6701], [3.592, 98.6701], [3.592, 98.67], [3.6, 98.67]];
   const panjang = (pts) => pts.slice(1).reduce((sum, p, i) => sum + distanceMeters(pts[i], p), 0);
@@ -57,7 +59,7 @@ test("API: rute membawa garis jalan untuk tiap angkot", async () => {
   assert.equal(status, 200);
   assert.ok(body.itineraries.length > 0);
   for (const it of body.itineraries) {
-    for (const leg of it.legs) if (leg.type === "ride") assert.ok(leg.path.length > leg.stops.length);
+    for (const leg of it.legs) if (leg.type === "ride") assert.ok(leg.path.length >= leg.stops.length);
   }
 });
 

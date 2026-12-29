@@ -9,7 +9,12 @@ const { encode, segmentKey } = require("../server/roads");
 
 const FILE = path.join(__dirname, "..", "data", "jalur.json");
 const engine = createEngine({ routes: require("../data/routes.json"), stops: require("../data/stops.json") });
-const segments = fs.existsSync(FILE) ? JSON.parse(fs.readFileSync(FILE, "utf8")) : {};
+const saved = fs.existsSync(FILE) ? JSON.parse(fs.readFileSync(FILE, "utf8")) : {};
+// names: daftar nama jalan. ruas: "asal>tujuan" -> [garis, [jumlah titik, nomor nama, ...]]
+const names = saved.names || ["", "tol"];
+const segments = saved.ruas || {};
+const nameId = (name) => { let i = names.indexOf(name); if (i < 0) i = names.push(name) - 1; return i; };
+const isToll = (step) => step.intersections.some((x) => x.classes?.some((c) => c === "motorway" || c === "toll"));
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function fetchLine(coords) {
@@ -20,7 +25,10 @@ async function fetchLine(coords) {
       const res = await fetch(url, { signal: AbortSignal.timeout(20000) });
       const body = await res.json();
       if (body.code === "Ok") {
-        return body.routes[0].legs.map((leg) => leg.steps.flatMap((s) => s.geometry.coordinates.map((c) => [c[1], c[0]])));
+        return body.routes[0].legs.map((leg) => ({
+          points: leg.steps.flatMap((s) => s.geometry.coordinates.map((c) => [c[1], c[0]])),
+          runs: leg.steps.flatMap((s) => [s.geometry.coordinates.length, nameId(isToll(s) ? "tol" : s.name || "")]),
+        }));
       }
     } catch { /* coba lagi */ }
     await wait(3000);
@@ -41,10 +49,10 @@ async function fetchLine(coords) {
     if (coords.length < 2 || !missing) continue;
     const legs = await fetchLine(coords);
     if (!legs) { failed++; console.log(`gagal: ${name}`); continue; }
-    legs.forEach((points, i) => { segments[segmentKey(coords[i], coords[i + 1])] ??= encode(points); });
+    legs.forEach(({ points, runs }, i) => { segments[segmentKey(coords[i], coords[i + 1])] ??= [encode(points), runs]; });
     await wait(1000);
   }
-  const sorted = Object.fromEntries(Object.entries(segments).sort(([a], [b]) => (a < b ? -1 : 1)));
-  fs.writeFileSync(FILE, JSON.stringify(sorted, null, 0).replace(/","/g, '",\n"') + "\n");
-  console.log(`${Object.keys(sorted).length} ruas tersimpan, ${failed} trayek gagal`);
+  const lines = Object.keys(segments).sort().map((key) => `${JSON.stringify(key)}:${JSON.stringify(segments[key])}`);
+  fs.writeFileSync(FILE, `{"names":${JSON.stringify(names)},\n"ruas":{\n${lines.join(",\n")}\n}}\n`);
+  console.log(`${lines.length} ruas tersimpan, ${failed} trayek gagal`);
 })();

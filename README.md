@@ -11,7 +11,7 @@ Proyek ini dibuat untuk orang yang baru datang ke Medan. Informasi trayek angkot
 ## Alur pemakaian
 
 1. Ketik asal dan tujuan. Yang bisa diketik bukan cuma nama halte, tetapi juga nama tempat seperti mal, kampus, rumah sakit, atau jalan. Tombol "Lokasi saya" mengisi asal dari GPS.
-2. Server mencari halte dalam jarak 1 km dari kedua tempat itu, lalu mencari rangkaian angkot tercepat di antaranya, paling banyak dua kali pindah.
+2. Server mencari titik terdekat di jalan yang dilewati angkot, paling jauh 1 km jalan kaki dari asal dan tujuan. Titik itu bisa halte atau pinggir jalan, karena angkot bisa disetop di mana saja kecuali di tol dan jalan layang. Lalu dicari rangkaian angkot tercepat, paling banyak dua kali pindah.
 3. Hasil tampil sebagai beberapa pilihan, yang tercepat di atas. Di bagian atas tiap pilihan ada pelat nomor angkot dengan warna badannya, berurutan sesuai urutan naik, lalu perkiraan lama perjalanan dan jarak jalan kakinya. Di bawahnya ada langkah-langkahnya. Untuk tiap angkot disebutkan arahnya, yaitu nama ujung trayek yang biasa tertulis di kaca depan. Peta menggambar tiap angkot dengan warnanya sendiri dan jalan kaki dengan garis putus-putus.
 4. Tombol "Pantau posisi saya di rute ini" memandu langkah demi langkah dengan GPS: jalan ke halte, tunggu angkot, bersiap turun, lalu turun. HP bergetar saat waktunya turun. Kalau GPS salah tebak, tombol "Saya sudah naik" dan "Saya sudah turun" membetulkannya. Logikanya ada di `public/js/pantau.js`.
 5. Hasil pencarian punya alamat sendiri, jadi bisa dibagikan. Koordinat GPS tidak ikut masuk ke alamat itu.
@@ -38,6 +38,7 @@ Satu repo, satu server. Server Express melayani halaman statis dan API sekaligus
 ```
 server/app.js       aplikasi Express: API dan halaman statis
 server/api.js       isi API, dipakai bersama oleh Express dan Netlify
+server/geo.js       hitungan jarak dan posisi di garis
 server/roads.js     garis trayek yang mengikuti jalan raya
 server/engine.js    mesin pencari rute
 server/places.js    pencarian halte dan tempat umum

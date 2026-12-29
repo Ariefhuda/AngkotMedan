@@ -177,7 +177,7 @@ const Peta = (() => {
     }
 
     function mark(kind, html, coord) {
-      const m = new lib.Marker({ element: sign(kind, html), anchor: "bottom" }).setLngLat(coord).addTo(map);
+      const m = new lib.Marker({ element: sign(kind, html), anchor: kind === "asal" || kind === "turun" ? "top" : "bottom" }).setLngLat(coord).addTo(map);
       markers.push(m);
       return m;
     }
@@ -213,7 +213,7 @@ const Peta = (() => {
       paint();
 
       const rides = parts.filter((p) => p.kind === "ride");
-      if (parts[0].kind === "walk") mark("asal", "Asal", parts[0].coords[0]);
+      if (parts[0].kind === "walk") mark("asal", "Mulai", parts[0].coords[0]);
       rides.forEach((p, i) => {
         mark("naik", `${platHtml(p.leg.route)}<span>${i === 0 ? "Naik" : "Pindah"}</span>`, p.coords[0]);
       });

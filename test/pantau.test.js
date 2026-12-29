@@ -81,7 +81,7 @@ test("kelewatan titik turun diberi tahu, bukan dianggap sudah turun", async () =
 });
 
 test("perjalanan dengan pindah angkot berurutan sampai selesai", async () => {
-  const it = await trip("USU", "Istana Maimun", (i) => i.transfers > 0);
+  const it = await trip("Stasiun Kereta Api", "USU", (i) => i.transfers > 0);
   const clock = { t: 0 }, tracker = createTracker(it.legs), seen = [];
   const rides = it.legs.filter((l) => l.type === "ride");
   rides.forEach((ride) => {
